@@ -1,0 +1,65 @@
+# {{workbench.name}}
+
+{{workbench.purpose}}
+
+{{owner.name}}'s private workbench: a repository where AI agents do real work under clear rules,
+and keep what they learn so the next session starts smarter.
+
+**Where it lives:** {{block.hosting_line}}.
+
+## How it works
+
+```text
+Your goal and constraints
+        |
+        v
+Agent session: reads the rules (AGENTS.md) and what the workbench already knows (knowledge/)
+        |
+        v
+Plan -> work on a branch -> evidence (tests, sources, measurements)
+        |
+        v
+Your gate for anything risky (docs/operating-doctrine.md)
+        |
+        v
+Your review, then your yes before anything reaches main
+        |
+        v
+Lessons filed into knowledge/ by the knowledge loop (system/)
+```
+
+## Start a session
+
+Open your agent in this folder and say what you want, with the goal and what done looks like. The
+agent loads the relevant knowledge, works on its own branch, pauses before your release gates, and
+finishes by showing you what changed for your review. `docs/getting-started.md` is the short guide.
+
+## Areas
+
+{{block.areas}}
+
+## Structure
+
+```text
+{{workbench.name}}/
+├── AGENTS.md            # the rules every agent follows (CLAUDE.md imports it)
+├── projects/            # one folder per body of work: README, decisions/, failures.md
+├── programs/            # code and settings for the software agents drive
+├── tools/               # shared utilities
+├── knowledge/           # what the workbench has learned: index.md is the map
+├── system/              # the knowledge loop that files lessons into knowledge/
+└── docs/                # doctrine, guides, templates
+```
+
+## Rules that matter
+
+- Nothing reaches `main` without your yes.
+- Agents pause before every release gate in `docs/operating-doctrine.md` and wait for your yes.
+- Claims need evidence, or an explicit `unverified` label.
+- Secrets never go in the repository (`docs/security.md`).
+
+## Maintenance
+
+- Tests: `python -m unittest discover -s system/tests` (offline, nothing to install).
+- Knowledge audit: `python system/digest/weekly.py --since <date>`.
+- Setup details: `docs/setup-record.md`.

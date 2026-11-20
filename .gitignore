@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Secrets: never commit (docs/security.md)
+.env
+*.key
+config.yaml
+config.local.*
+
+# Knowledge-loop staging: transient envelopes and the collectors' dedup cursor
+system/proposed/pending/
+system/proposed/accepted/
+system/proposed/needs-review/
+system/proposed/rejected/
+system/proposed/absorbed/
+system/proposed/.harvested.json
+
+# The setup interview's answers (personalize.py deletes the file after a successful run)
+workbench-answers.json
+
+# Agent worktrees, transcripts and scratch
+.worktrees/
+transcripts/
+scratch/
+
+# Agent tool state: only the shared Claude Code settings file is committed
+.claude/*
+!.claude/settings.json

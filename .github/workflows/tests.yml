@@ -1,0 +1,22 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Knowledge-loop engine
+        run: python -m unittest discover -s system/tests -v
+      - name: Starter-kit bootstrap (only before setup)
+        if: hashFiles('bootstrap/personalize.py') != ''
+        run: python -m unittest discover -s bootstrap/tests -v

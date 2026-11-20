@@ -1,0 +1,132 @@
+# AGENTS.md: {{workbench.name}}
+
+The working protocol for every AI agent in this repository. Claude Code reads it through
+`CLAUDE.md`; Codex, Cursor and other agents read this file directly.
+
+{{workbench.purpose}} The owner is {{owner.name}}; "the owner" below means {{owner.short}}.
+
+## Session start protocol
+
+When you start a session in this repo:
+
+{{block.sync_step}}
+2. Read `knowledge/index.md`, the map of everything the workbench knows.
+3. Load the knowledge for your task:
+   - Working in `projects/<name>/`: run `python system/recall.py project:<name> --cat`, read the
+     project's `README.md`, and its `AGENTS.md` if it has one. A project's own rules win inside
+     its folder.
+   - Driving or reading a piece of software or a service: run
+     `python system/recall.py program:<name> --cat` (its `SKILL.md` comes first).
+   - Cross-cutting topics: scan `knowledge/domains/`.
+   - Reaching for a shared utility: check `tools/README.md`.
+4. Read `docs/operating-doctrine.md` before any work above the `read-only` risk class, any loop
+   that runs unattended, and anything near a release gate.
+5. When you learn something worth keeping, capture it through the knowledge loop (below). Never
+   edit `knowledge/` by hand.
+6. Never modify `system/curator/rubric.md` or anything under `knowledge/meta/`. Both belong to the
+   owner.
+
+On this machine Python runs as `{{setup.python}}`; use that wherever these docs say `python`.
+
+## Non-negotiables
+
+{{block.non_negotiables}}
+
+## Working doctrine
+
+- Every automated loop is an experiment, not an authority. A simulation, estimate, forecast or AI
+  summary is a hypothesis until it is checked against a source, a measurement or a test; until
+  then, label it `unverified`.
+- You are the supervisory layer: plan the work, run it, inspect anomalies, explain the
+  trade-offs, record the lessons. Use explicit, reproducible methods for search and optimization
+  (a script, a spreadsheet, a parameter sweep), not persuasive reasoning in chat.
+- Name the highest applicable risk class before acting (`docs/operating-doctrine.md`).
+- Give every non-trivial loop or decision an evidence manifest
+  (`docs/templates/evidence-manifest.md`).
+- Record broken assumptions in the project's `failures.md`. Failure logs are append-only: correct
+  an entry with a new dated entry, never by rewriting history.
+
+Pause for the owner before any of these release gates, and wait for an explicit yes for that
+action:
+
+{{block.release_gates}}
+
+## Data and confidentiality
+
+{{block.data_rules}}
+
+## Agent attribution
+
+Git records who did what.
+
+{{block.agents}}
+
+- One task per branch, named `<agent>/<task-name>` (for example `claude/quarterly-report`).
+  `main` holds merged work only.
+- For parallel tasks, give each its own linked worktree under `.worktrees/<agent>/<task-name>/`
+  and keep the main checkout on `main`.
+- Commit in small steps. Never mix two agents' changes, or an agent's and the owner's, in one
+  commit.
+- End every agent commit with attribution trailers:
+
+  ```text
+  Agent: <your agent name>
+  Session: YYYY-MM-DD
+  Scope: <short scope>
+  ```
+
+{{block.signature_rule}}
+
+More in `docs/agent-attribution.md`.
+
+## Finishing work
+
+{{block.finish_work}}
+
+## The knowledge loop
+
+Lessons reach `knowledge/` only through the loop (`docs/knowledge-loop.md` has the details):
+
+- **At commit time** (the default): add `Lesson:` trailers to the commit message, in the final
+  trailer block:
+
+  ```text
+  Lesson: The finance export repeats its header row on every page; drop repeats before summing.
+  Scope: program:<name>
+  LessonType: failure
+  ```
+
+  `LessonType` is `failure`, `api-reference`, `pattern` (the default) or `meta`. Keep each trailer
+  on one line.
+- **Mid-session**: write `[[lesson: <text> | scope: project:<name> | type: failure]]` in your
+  reply. These are harvested when the session hook is on (`docs/knowledge-loop.md`), or by
+  `python system/loop.py --transcript <session transcript>`.
+- **Explicitly**: `python system/reflect/from_manual.py --help`.
+
+Then land them: {{block.loop_command}} collects the branch's trailers, classifies, absorbs,
+refreshes the index, and prints a digest. Commit what it changed.
+
+The curator runs the `{{curator.policy}}` policy (`system/curator/README.md`). Machine-harvested
+lessons arrive as low-confidence and `unverified`; promote one only with cited evidence. When
+envelopes wait in `system/proposed/needs-review/`, summarize each for the owner in plain words and
+ask whether to apply, edit, or drop it. Apply an approved one with
+`python system/absorb/writer.py --file <path>`.
+
+## New areas
+
+Create projects, programs and domains with the scaffold, never by hand:
+
+```text
+python system/scaffold.py add project <name> --title "..." --purpose "..." --risk <class> --done "..." --who "..." --cadence "..."
+python system/scaffold.py add program <name> --title "..." --purpose "..."
+python system/scaffold.py add domain <name> --title "..." --purpose "..."
+```
+
+It writes the skeleton files and updates `knowledge/index.md`. Fill in the project README with
+the owner's words; mark anything unknown `TBD` rather than inventing it.
+
+## Tests
+
+`python -m unittest discover -s system/tests` must pass before you commit a change under
+`system/`. Default test runs stay offline: anything that reaches a live service, real money, or a
+real device sits behind an explicit opt-in flag.

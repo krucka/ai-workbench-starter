@@ -1,0 +1,83 @@
+{
+  "kit_answers_version": 1,
+  "owner": {
+    "name": "Pat Example",
+    "short": "Pat",
+    "github": "patexample"
+  },
+  "workbench": {
+    "name": "ai-workbench",
+    "purpose": "A private workbench where AI agents help Pat run product strategy and operations, and keep what they learn."
+  },
+  "hosting": "github",
+  "python": "python3",
+  "agents": ["claude", "codex"],
+  "areas": {
+    "projects": [
+      {
+        "name": "q3-pricing",
+        "title": "Q3 pricing review",
+        "purpose": "Recommend next quarter's price changes, with the evidence behind each one.",
+        "risk": "confidential, financial",
+        "done": "A two-page recommendation with three options, their costs and their evidence.",
+        "who": "Pat and the leadership team.",
+        "cadence": "Ready by the last Friday of the quarter.",
+        "local_rules": false
+      },
+      {
+        "name": "customer-onboarding",
+        "title": "Customer onboarding",
+        "purpose": "Cut new-customer setup from two weeks to three days.",
+        "risk": "personal-data, external-communication",
+        "done": "A checklist and templates that get a typical customer live in three days.",
+        "local_rules": true
+      }
+    ],
+    "programs": [
+      {
+        "name": "spreadsheets",
+        "title": "Excel and Google Sheets",
+        "purpose": "Where the pricing models and the onboarding tracker live."
+      },
+      {
+        "name": "crm",
+        "title": "The CRM",
+        "purpose": "Customer records, deals and the onboarding pipeline; agents read exports only."
+      }
+    ],
+    "domains": [
+      {
+        "name": "pricing",
+        "title": "Pricing",
+        "purpose": "How prices are set and tested, beyond any one review."
+      },
+      {
+        "name": "tooling",
+        "title": "Tooling",
+        "purpose": "How this computer and its tools behave."
+      }
+    ]
+  },
+  "risk_classes": ["read-only", "external-communication", "financial", "personal-data", "confidential"],
+  "custom_risk_classes": [],
+  "release_gates": [
+    "Sending, posting or publishing anything on Pat's behalf (email, chat, social media, comments, shared documents).",
+    "Spending money, starting a paid plan or trial, or committing to anything that costs money.",
+    "Merging a pull request or pushing to main.",
+    "Putting customer data or confidential pricing into a new tool, service, or location.",
+    "Changing anything in the CRM other than reading it."
+  ],
+  "private_folders": ["projects/customer-onboarding/customer-files"],
+  "non_negotiables_extra": [
+    "Company work stays inside approved tools: no customer data in a personal account or an unapproved AI service."
+  ],
+  "data_rules": [
+    "Customer names, emails and contract values never go into git. Work with them where they live (the CRM), keep customer files in the private folder, and keep only aggregates or anonymized extracts elsewhere.",
+    "Confidential pricing analyses stay in this private repository and are shared only by Pat."
+  ],
+  "curator_policy": "bootstrap",
+  "review_loop": {
+    "enabled": false,
+    "reviewer": ""
+  }
+}

@@ -1,0 +1,16 @@
+# CLAUDE.md: {{workbench.name}}
+
+The full working protocol for this repository is `AGENTS.md`, shared by every agent so Claude,
+Codex and the rest work from one set of rules that cannot drift apart. Claude Code imports it
+here; if your tool does not follow imports, read `AGENTS.md` now.
+
+@AGENTS.md
+
+## Claude Code specifics
+
+- Branch prefix `claude/`; commit trailer `Agent: Claude`.
+- Keep the plan visible while you work, and say plainly what is verified and what is not.
+- Claude Code's own memory (`~/.claude/`) is personal to this machine. Anything the next session
+  or another agent needs belongs in this repository: lessons through the knowledge loop, state on
+  the task branch.
+- A project folder with its own `CLAUDE.md` imports that project's `AGENTS.md` the same way.

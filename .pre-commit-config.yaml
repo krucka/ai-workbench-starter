@@ -1,0 +1,9 @@
+# Optional secret scan before every commit (docs/security.md). To turn it on:
+#   python -m pip install pre-commit
+#   pre-commit install
+#   pre-commit autoupdate
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.18.4
+    hooks:
+      - id: gitleaks

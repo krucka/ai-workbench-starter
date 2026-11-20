@@ -1,0 +1,11 @@
+# Text files are stored and checked out with LF line endings on every platform.
+* text=auto eol=lf
+
+# Windows batch files need CRLF.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Append-only audit logs: union-merge, so parallel branches never conflict
+# (every line is a self-contained timestamped JSON record).
+system/curator/log.jsonl merge=union
+system/absorb/log.jsonl merge=union

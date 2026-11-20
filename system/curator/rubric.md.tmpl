@@ -1,0 +1,25 @@
+# Curator rubric: owner-held
+
+policy: {{curator.policy}}
+
+This file belongs to {{owner.name}}. Agents never edit it; the curator
+(`system/curator/classifier.py`) only reads the `policy:` line above.
+
+## The two policies
+
+- `bootstrap`: new lessons (appends) flow into `knowledge/` on their own when they pass the
+  checks. Every correction of existing knowledge (`modify`, `supersede`) waits in
+  `system/proposed/needs-review/` for the owner.
+- `delegated-v1`: corrections flow on their own too, when the absorber's dry run proves they apply
+  cleanly. The owner audits afterwards with `python system/digest/weekly.py --since <date>`.
+
+Under both, the owner alone decides:
+
+1. this rubric and everything under `knowledge/meta/`;
+2. any edit to a `failures.md` other than an append (failure logs are append-only);
+3. anything that fails a structural check (unparseable content, missing or ambiguous targets).
+
+## Changing the policy
+
+Edit the `policy:` line yourself and commit it. Deleting this file, or the line, returns the
+curator to `bootstrap` at once; no code changes.
