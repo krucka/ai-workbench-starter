@@ -15,6 +15,9 @@ equivalent (for Codex, ~/.codex/AGENTS.md). Delete the sections you do not need.
 
 ## Machine truths agents get wrong
 
+- Git repositories live under <a folder on a local drive>, never in a synced folder (OneDrive, iCloud
+  Drive, Dropbox, Google Drive; Desktop, Documents and Pictures often are one): syncing can corrupt
+  them.
 - Backups: <what is backed up and what is not>. Committed and pushed is the only safe state for
   anything outside the backup.
 - Secrets live in <the OS credential store / a password manager>, never in files or environment

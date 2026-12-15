@@ -40,6 +40,7 @@ PROJECT_PAIRS = [
 LOCAL_RULE_PAIRS = [
     ("project-AGENTS.md", "projects/onboarding/AGENTS.md"),
     ("project-CLAUDE.md", "projects/onboarding/CLAUDE.md"),
+    ("project-rule-pointer.md", ".agents/rules/project-onboarding.md"),
 ]
 DOMAIN_PAIRS = [("knowledge-domain.md", "knowledge/domains/writing.md")]
 
@@ -63,6 +64,7 @@ def placeholder_values(
         "date": today,
         "scope": f"{kind}:{name}",
         "kind": kind,
+        "pointer": scaffold.pointer_description(name, title, purpose),
     }
     for field in ("done", "who", "cadence"):
         values[field] = (details or {}).get(field) or "TBD"
@@ -258,6 +260,61 @@ class AddAreaTests(ScaffoldTestCase):
         self.assertIn("| `crm` | The CRM: Where deals live. | `programs/crm/SKILL.md` | 0 |", index)
         self.assertIn("| `writing` | Writing: Clear prose. | `domains/writing.md` | 0 |", index)
         self.assertIs(scaffold.refresh_index(self.root), False)
+
+
+class PointerTests(ScaffoldTestCase):
+    """Antigravity finds a project's own rules only through a pointer in .agents/rules/."""
+
+    def pointer(self, name: str = "onboarding") -> str:
+        return self.read(f".agents/rules/project-{name}.md")
+
+    def test_the_pointer_says_what_the_project_is(self) -> None:
+        scaffold.add_area(
+            "project", "onboarding", repo_root=self.root, title="Customer onboarding",
+            purpose="Cut setup from two weeks to three days.", local_rules=True, refresh=False,
+        )
+        head, description, body = self.pointer().split("\n", 3)[1:]
+        self.assertEqual(head, "trigger: model_decision")
+        self.assertEqual(
+            description,
+            'description: "Read before any work in projects/onboarding/ (Customer onboarding: Cut setup from two '
+            "weeks to three days), even only reading it or answering questions about it: that project's own rules.\"",
+        )
+        self.assertIn("Read `projects/onboarding/AGENTS.md` in full", body)
+
+    def test_quotes_and_missing_purposes_stay_one_quoted_line(self) -> None:
+        quoted = scaffold.pointer_description("x", 'The "big"\nCRM \\ old', "TBD: one sentence.")
+        self.assertEqual(
+            json.loads(quoted),
+            'Read before any work in projects/x/ (The "big" CRM \\ old), even only reading it or answering questions '
+            "about it: that project's own rules.",
+        )
+        self.assertNotIn("\n", quoted)
+
+    def test_pointers_command_writes_only_the_missing_ones(self) -> None:
+        for name, readme in (("alpha", "# Alpha work\n\n> Ship alpha.\n"), ("beta", None), ("gamma", "# Gamma\n")):
+            folder = self.root / "projects" / name
+            folder.mkdir(parents=True)
+            (folder / "AGENTS.md").write_text("rules\n", encoding="utf-8")
+            if readme:
+                (folder / "README.md").write_text(readme, encoding="utf-8")
+        (self.root / "projects" / "plain").mkdir()
+        mine = self.root / ".agents" / "rules" / "project-gamma.md"
+        mine.parent.mkdir(parents=True)
+        mine.write_text("mine\n", encoding="utf-8")
+
+        self.assertEqual(scaffold.missing_pointers(self.root), ["alpha", "beta"])
+        out = io.StringIO()
+        self.assertEqual(scaffold.main(["pointers"], repo_root=self.root, stdout=out), 0)
+        self.assertEqual(
+            json.loads(out.getvalue()),
+            {"created": [".agents/rules/project-alpha.md", ".agents/rules/project-beta.md"]},
+        )
+        self.assertIn("(Alpha work: Ship alpha)", self.pointer("alpha"))
+        self.assertIn("projects/beta/ (beta)", self.pointer("beta"))
+        self.assertEqual(self.pointer("gamma"), "mine\n")
+        self.assertEqual(scaffold.missing_pointers(self.root), [])
+        self.assertEqual(scaffold.write_pointers(self.root), [])
 
 
 class AddAreaRefusalTests(ScaffoldTestCase):

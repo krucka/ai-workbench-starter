@@ -52,9 +52,15 @@ New lessons start as `unverified`. They are promoted when real results confirm t
 - Give the goal and the definition of done, not only the task.
 - Ask "how do you know?" A claim needs evidence or an `unverified` label.
 - One piece of work per session and branch; start a fresh session for unrelated work.
+- Keep the folder where it is, on a local drive. Never move it into OneDrive, iCloud, Dropbox or
+  another synced folder, and not into Documents or Desktop, which often are one: syncing breaks it
+  (`docs/where-it-lives.md`).
 - Keep a second copy. If your workbench has a remote (GitHub or another git server), the agents
-  push their branches as they go. If it lives only on this computer, make sure the folder is
-  inside a backup you trust; nothing in the workbench makes one for you.
+  push their branches as they go. If it lives only on this computer, nothing in the workbench makes
+  a copy for you: `docs/where-it-lives.md` has the ways that work.
+- Ask for an update now and then: "Update my workbench from
+  <https://github.com/krucka/ai-workbench-starter>." Your agent lists what changed since your
+  version, you pick what you want, and your own changes stay.
 - Keep data that must never enter git history (anything you may need to delete for good) in a
   private folder: its files are never committed. The setup can make one; ask an agent for more.
 - When something goes wrong, ask the agent to log it in the project's `failures.md`. Tomorrow's

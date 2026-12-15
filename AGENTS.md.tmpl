@@ -19,6 +19,7 @@ When you start a session in this repo:
      `python system/recall.py program:<name> --cat` (its `SKILL.md` comes first).
    - Cross-cutting topics: scan `knowledge/domains/`.
    - Reaching for a shared utility: check `tools/README.md`.
+   - On a Windows computer: read `docs/windows-notes.md` before your first shell command.
 4. Read `docs/operating-doctrine.md` before any work above the `read-only` risk class, any loop
    that runs unattended, and anything near a release gate.
 5. When you learn something worth keeping, capture it through the knowledge loop (below). Never
@@ -40,6 +41,12 @@ On this machine Python runs as `{{setup.python}}`; use that wherever these docs 
 - You are the supervisory layer: plan the work, run it, inspect anomalies, explain the
   trade-offs, record the lessons. Use explicit, reproducible methods for search and optimization
   (a script, a spreadsheet, a parameter sweep), not persuasive reasoning in chat.
+- Start from what was intended. Read the plan, brief, contract, design or spec first, and use the data
+  to check it. Where the two differ by more than error explains, stop and ask the owner which holds.
+- When a fact changes, correct every copy of it in the same change: search the docs, rules, notes and
+  code comments for the old wording.
+- A command that finished is not a result. Read what it made (the test summary, the file, the page)
+  before you say it worked.
 - Name the highest applicable risk class before acting (`docs/operating-doctrine.md`).
 - Give every non-trivial loop or decision an evidence manifest
   (`docs/templates/evidence-manifest.md`).
@@ -78,6 +85,13 @@ Git records who did what.
 {{block.signature_rule}}
 
 More in `docs/agent-attribution.md`.
+
+## Reporting to the owner
+
+- Start with the answer or the outcome, in plain words. How you got there comes after it, short.
+- Put every question at the end, together and numbered. Never leave one in the middle.
+- For anything the owner does by hand, give one step at a time: where to click, what to type, what
+  they should see. Text to paste goes in a code block, with full paths.
 
 ## Finishing work
 
@@ -125,8 +139,22 @@ python system/scaffold.py add domain <name> --title "..." --purpose "..."
 It writes the skeleton files and updates `knowledge/index.md`. Fill in the project README with
 the owner's words; mark anything unknown `TBD` rather than inventing it.
 
+## Keeping the workbench healthy
+
+- **Where it sits.** This repository, its clones and its worktrees stay on a local drive, outside
+  OneDrive, iCloud Drive, Dropbox, Google Drive and every other synced folder; Desktop, Documents and
+  Pictures often are one. Syncing can corrupt a git repository. `python system/location.py <folder>`
+  checks a place before you use it; `docs/where-it-lives.md` says why, and how to move.
+- **Short rule files.** Keep this file and every project's `AGENTS.md` under 20,000 bytes: some
+  agents read only the start of a longer one and do not say so (`docs/rule-files.md`). Move long
+  reference text into a doc the file names, and keep the rule itself here.
+- **Updates.** This workbench came from the AI Workbench Starter kit,
+  <https://github.com/krucka/ai-workbench-starter>; `docs/setup-record.md` has its version. Only when
+  the owner asks for an update, clone the kit into `scratch/workbench-kit` and follow its `UPDATE.md`.
+
 ## Tests
 
 `python -m unittest discover -s system/tests` must pass before you commit a change under
-`system/`. Default test runs stay offline: anything that reaches a live service, real money, or a
-real device sits behind an explicit opt-in flag.
+`system/` or to a rule file (`AGENTS.md`, `CLAUDE.md`, `.agents/rules/`). Default test runs stay
+offline: anything that reaches a live service, real money, or a real device sits behind an explicit
+opt-in flag.

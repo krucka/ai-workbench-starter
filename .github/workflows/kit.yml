@@ -1,0 +1,33 @@
+# The kit's own tests, on every system and the oldest and newest Python it promises to work with. They
+# run only in the kit's repository; the setup deletes this file from a workbench.
+name: kit
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  everywhere:
+    if: endsWith(github.repository, '/ai-workbench-starter')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: What is published matches its list of files, which every update relies on
+        run: python -c "import sys; sys.path.insert(0, 'bootstrap'); import update; print(len(update.published_files(update.KIT)), 'files')"
+      - name: The folder check, for real (a plain machine must come out clean and complete)
+        run: python system/location.py
+      - name: Knowledge-loop engine
+        run: python -m unittest discover -s system/tests
+      - name: Setup and update
+        run: python -m unittest discover -s bootstrap/tests

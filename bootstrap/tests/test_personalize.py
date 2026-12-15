@@ -19,11 +19,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 KIT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(KIT_ROOT / "bootstrap"))
 
 import personalize  # noqa: E402
+import update  # noqa: E402
 
 EXAMPLE = json.loads((KIT_ROOT / "bootstrap" / "answers.example.json").read_text(encoding="utf-8"))
 CATALOG = personalize.load_catalog(KIT_ROOT)
@@ -155,6 +157,8 @@ class NormalizeAnswersTests(unittest.TestCase):
             answers(agents=["Claude Code", "GitHub  Copilot", "claude", "Some Tool"]), catalog=CATALOG
         )
         self.assertEqual(clean["agents"], ["claude", "copilot", "some tool"])
+        clean = personalize.normalize_answers(answers(agents=["Antigravity", "Gemini CLI", "gemini"]), catalog=CATALOG)
+        self.assertEqual(clean["agents"], ["gemini"])
 
     def test_hosting(self) -> None:
         self.assertEqual(personalize.normalize_answers(EXAMPLE, catalog=CATALOG)["hosting"], "github")
@@ -175,7 +179,7 @@ class NormalizeAnswersTests(unittest.TestCase):
         )
         self.assertEqual(clean["private_folders"], ["projects/hiring/candidates", "notes/private"])
         drive_path = "C" + ":/data"  # split so the publishing sweep's drive-path rule stays quiet
-        for bad in (["../outside"], ["system/secrets"], ["knowledge"], [drive_path], ["a", "a"], "a"):
+        for bad in (["../outside"], ["system/secrets"], ["knowledge"], [".agents/x"], [drive_path], ["a", "a"], "a"):
             with self.subTest(folders=bad):
                 with self.assertRaises(personalize.AnswersError):
                     personalize.normalize_answers(answers(private_folders=bad), catalog=CATALOG)
@@ -248,6 +252,10 @@ class BlockTests(unittest.TestCase):
         self.assertIn("`claude/<task-name>`", text)
         self.assertIn("`codex/<task-name>`", text)
         self.assertIn("`some-tool/<task-name>`", text)
+        clean = personalize.normalize_answers(answers(agents=["antigravity"]), catalog=CATALOG)
+        text = personalize.block_agents(clean)
+        self.assertIn("- Antigravity (Gemini): branches `gemini/<task-name>`, commit trailer `Agent: Gemini`;", text)
+        self.assertIn("`.agents/rules/`", text)
 
     def test_review_loop_block_both_ways(self) -> None:
         self.assertIn("No AI reviewer", personalize.block_review_loop(self.clean))
@@ -351,7 +359,12 @@ class CliTests(KitCopy):
         code, summary, err = self.run_cli("--date", "2026-01-02")
         self.assertEqual(code, 0, err)
         self.assertEqual(summary["problems"], [])
-        self.assertEqual(summary["kit_files"]["removed"], ["bootstrap/"])
+        self.assertEqual(
+            summary["kit_files"]["removed"],
+            ["bootstrap/", "UPDATE.md", "CHANGES.md", "VERSION", ".github/workflows/kit.yml"],
+        )
+        for rel in summary["kit_files"]["removed"]:
+            self.assertFalse((self.root / rel).exists(), rel)
         self.assertEqual(
             summary["kit_files"]["moved_to_scratch"],
             ["scratch/BOOTSTRAP.md", "scratch/workbench-answers.json"],
@@ -370,6 +383,9 @@ class CliTests(KitCopy):
         self.assertIn("Changing anything in the CRM other than reading it.", agents)
         self.assertIn("1. `git pull`.", agents)
         self.assertIn("--since-ref origin/main --pr <pull request number>", agents)
+        headings = [line for line in agents.splitlines() if line.startswith("## ")]
+        after = headings[headings.index("## Finishing work") + 1]
+        self.assertEqual(after, "## The knowledge loop", "Finishing work calls it the next section")
         project_readme = (self.root / "projects" / "q3-pricing" / "README.md").read_text(encoding="utf-8")
         self.assertIn("- Who it is for: Pat and the leadership team.", project_readme)
         self.assertIn("- Deadline or cadence: Ready by the last Friday of the quarter.", project_readme)
@@ -389,12 +405,18 @@ class CliTests(KitCopy):
         self.assertFalse((self.root / "LICENSE").exists())
         record = (self.root / "docs" / "setup-record.md").read_text(encoding="utf-8")
         self.assertIn("2026-01-02", record)
+        self.assertTrue(record.rstrip().endswith("the next one starts from it."), "an update's line goes at the end")
+        self.assertIn("\n## Kit updates\n", record)
+        for text in (record, agents):
+            self.assertIn(personalize.KIT_URL, text)
+        self.assertEqual(update.show(update.workbench_version(self.root)), personalize.KIT_VERSION)
 
         for rel in (
             "projects/q3-pricing/README.md",
             "projects/q3-pricing/failures.md",
             "projects/customer-onboarding/AGENTS.md",
             "projects/customer-onboarding/CLAUDE.md",
+            ".agents/rules/project-customer-onboarding.md",
             "knowledge/projects/q3-pricing/README.md",
             "knowledge/programs/crm/SKILL.md",
             "programs/spreadsheets/README.md",
@@ -430,6 +452,40 @@ class CliTests(KitCopy):
         code, _, err = self.run_cli()
         self.assertEqual(code, 2)
         self.assertEqual(self.tree(), before)
+
+    def test_refuses_a_synced_folder_and_writes_nothing(self) -> None:
+        self.write_answers(EXAMPLE)
+        before = self.tree()
+        location = personalize._engine(self.root)[0]
+        machine = location.Machine(self.root / "home", [(self.root.parent, "OneDrive syncs this folder")])
+        with mock.patch.object(location, "this_machine", lambda: machine):
+            for args in ((), ("--dry-run",)):
+                with self.subTest(args=args):
+                    code, out, err = self.run_cli(*args)
+                    self.assertEqual((code, out), (2, None))
+                    self.assertIn("Not a safe place for the workbench", err)
+                    self.assertIn("OneDrive syncs this folder", err)
+                    self.assertEqual(self.tree(), before)
+            self.assertEqual(self.run_cli("--owner-says-not-synced")[0], 2, "the owner's word does not outweigh it")
+            self.assertEqual(self.tree(), before)
+
+    def test_a_folder_that_could_not_be_checked_waits_for_the_owners_word(self) -> None:
+        self.write_answers(EXAMPLE)
+        before = self.tree()
+        location = personalize._engine(self.root)[0]
+        machine = location.Machine(self.root / "home", unread=["OneDrive's list of folders (denied)"])
+        with mock.patch.object(location, "this_machine", lambda: machine):
+            for args in ((), ("--dry-run",)):
+                with self.subTest(args=args):
+                    code, out, err = self.run_cli(*args)
+                    self.assertEqual((code, out), (2, None))
+                    self.assertIn("ask the owner", err)
+                    self.assertIn("--owner-says-not-synced", err)
+                    self.assertNotIn("Move this folder", err)
+                    self.assertEqual(self.tree(), before)
+            code, _, err = self.run_cli("--owner-says-not-synced", "--date", "2026-01-02")
+        self.assertEqual(code, 0, err)
+        self.assertTrue((self.root / "docs" / "setup-record.md").exists())
 
     def test_refuses_a_second_run_and_a_non_kit_folder(self) -> None:
         self.write_answers(EXAMPLE)
@@ -513,7 +569,7 @@ class CliTests(KitCopy):
         self.assertEqual(code, 0, err)
         empty_config = Path(self._tmp.name) / "empty-gitconfig"
         empty_config.write_text("", encoding="utf-8")
-        env = {**os.environ, "GIT_CONFIG_GLOBAL": str(empty_config), "GIT_CONFIG_NOSYSTEM": "1"}
+        env = {**update.location.git_environment(), "GIT_CONFIG_GLOBAL": str(empty_config), "GIT_CONFIG_NOSYSTEM": "1"}
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True, env=env)
         folder = "projects/customer-onboarding/customer-files"
         (self.root / folder / "contract.txt").write_text("private\n", encoding="utf-8")

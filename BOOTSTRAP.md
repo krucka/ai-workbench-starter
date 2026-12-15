@@ -34,8 +34,16 @@ List the current folder.
 - You see `BOOTSTRAP.md`, `bootstrap/` and `system/`: you are in a copy of the kit. Continue here.
 - You are in an empty folder and the owner gave you a link to the kit: this folder becomes the
   workbench. Run `git clone --depth 1 <link> .` here.
-- You are somewhere else with a link: ask where the workbench should live (suggest a new folder
-  named `ai-workbench` in their home or Documents folder), clone into it, and work there.
+- You are somewhere else with a link: ask where the workbench should live, clone into it, and work
+  there. Suggest a new folder named `ai-workbench` directly in their own user folder
+  (`%USERPROFILE%\ai-workbench` on Windows, `~/ai-workbench` elsewhere).
+- The folder already holds a workbench (there is a `docs/setup-record.md`): this file is not for it.
+  To bring it up to a newer version of the kit, follow the kit's `UPDATE.md`.
+
+**It must be a folder on a local drive that nothing syncs.** Not OneDrive, iCloud Drive, Dropbox or
+Google Drive, and not Desktop, Documents or Pictures, which those services often take over without
+asking, above all on a work computer. Syncing breaks git (`docs/where-it-lives.md`). Step 1 checks the
+folder you are in.
 
 Then check the git state. If there is no `.git` folder (a ZIP download, for example), that is
 fine: Step 7 creates one. If there is one, run `git remote -v`:
@@ -57,6 +65,21 @@ fine: Step 7 creates one. If there is one, run `git remote -v`:
 
 If git or Python is missing, stop and ask the owner to install it from the official site
 (git-scm.com, python.org). Install nothing without their yes.
+
+Then check the folder you are in:
+
+```text
+<python> system/location.py
+```
+
+- Exit 0: it found no synced folder. Go on.
+- Exit 3: the folder is synced, or on a network drive. Tell the owner why in one sentence, copy this
+  folder to the place it suggests or to another that passes (`<python> system/location.py <folder>`),
+  and ask them to open you there. The setup refuses to run here.
+- Exit 2: it could not tell. Ask the owner whether OneDrive or another service syncs this folder. If
+  they are sure nothing does, add `--owner-says-not-synced` to every `personalize.py` command below;
+  it refuses to run without it. If they are not sure, use another folder.
+- Any other exit: the check broke. Show the owner the output and stop.
 
 Then run the kit's own tests; both must pass before you go on:
 
@@ -90,7 +113,8 @@ can detect yourself (the operating system, the Python command, the git remote).
 5. Topics where knowledge should build up across projects (pricing, negotiation, statistics,
    Python...). These become **domains**. Suggest `tooling` (how their computer and tools behave)
    as one, since Step 6 files the first lesson there.
-6. The AI agents they will use here: Claude Code, Codex, Cursor, others.
+6. The AI agents they will use here: Claude Code, Codex, Cursor, Antigravity (Google's Gemini),
+   others.
 
 **Round 3: safety**
 
@@ -116,13 +140,18 @@ can detect yourself (the operating system, the Python command, the git remote).
 
 10. Where the workbench should live: a private GitHub repository (`github`), another git server
     such as their company's (`remote`), or only this computer (`local`). With `local`, ask what
-    backs up this computer: nothing in the workbench makes a second copy.
+    backs up this computer: nothing in the workbench makes a second copy. OneDrive and other sync
+    services are not an answer, because the folder must stay outside them; `docs/where-it-lives.md`
+    has what works instead.
 11. Only with `github` or `remote`: do they want an AI reviewer on pull requests (GitHub Copilot
     code review, Cursor Bugbot, CodeRabbit...)? Default: none for now. With `github`, also ask
     their GitHub username; it marks the files only they may change.
 12. When agents learn that an existing lesson is wrong, may they correct it on their own while the
     owner checks afterwards (`delegated-v1`), or should every correction wait for the owner
     (`bootstrap`)? Recommend `bootstrap` to start; it is one line to change later.
+13. How agents should report to them. Read them "Reporting to the owner" in `AGENTS.md.tmpl` (the answer
+    first, questions together at the end, one step at a time for anything done by hand) and ask what
+    they would change. You write their changes in after the setup has run (Step 5).
 
 ## Step 3: write the answers file
 
@@ -132,8 +161,8 @@ Write `workbench-answers.json` in the repository root (it is gitignored), follow
 - `owner.github`: their GitHub username, or `""` if they have none.
 - `workbench.name`: from question 3 (letters, digits, `.`, `_`, `-`); defaults to `ai-workbench`.
 - `hosting`: `github`, `remote` or `local`, from question 10.
-- `agents`: any of `claude`, `codex`, `cursor`, `copilot`, `gemini`, or another tool's name.
-  "Claude Code", "GitHub Copilot" and the like are understood.
+- `agents`: any of `claude`, `codex`, `cursor`, `copilot`, `gemini` (Antigravity), or another tool's
+  name. "Claude Code", "GitHub Copilot", "Antigravity" and the like are understood.
 - Area `name`s are lowercase letters, digits and hyphens, unique within their kind. Give each a
   `title` and a one-sentence `purpose` in the owner's words. Include the `tooling` domain unless
   the owner declined it.
@@ -171,7 +200,8 @@ them the full rules. With their OK:
 
 - Exit 0: done. The kit's scripts are gone; `BOOTSTRAP.md` (this file) and the answers file were
   moved to `scratch/`, which is never committed, so you can keep reading this guide there.
-- Exit 2: an answer was rejected; nothing was written. Fix the answers file and run again.
+- Exit 2: an answer was rejected, or the folder is synced; nothing was written. Fix what it names and
+  run again.
 - Exit 1: the final check failed after writing. Show the owner the listed problems, then see
   Troubleshooting.
 
@@ -184,7 +214,9 @@ them the full rules. With their OK:
   values), and whether agents may change things in it or only read. If reading its files needs a
   library that is not installed (Excel workbooks, for example), write that down as an install the
   owner decides on.
-- A project with local rules: fill in its `projects/<name>/AGENTS.md`.
+- A project with local rules: fill in its `projects/<name>/AGENTS.md`, and keep it under 20,000 bytes
+  (`docs/rule-files.md`).
+- "Reporting to the owner" in `AGENTS.md`: make it say what they answered to question 13.
 - Read the new `AGENTS.md`, `README.md` and `docs/getting-started.md` end to end with the owner's
   answers in mind, and fix anything that reads wrong for them. They are theirs now.
 
@@ -254,7 +286,8 @@ them the full rules. With their OK:
    - `hosting: remote`: the owner creates an empty private repository on their git server and
      gives you its address; then `git remote add origin <address>` and `git push -u origin main`.
    - `hosting: local`: nothing to push. Remind the owner that this folder's only other copy is
-     whatever backs up their computer.
+     whatever backs up their computer, and show them "Keep a second copy" in
+     `docs/where-it-lives.md`.
 
 ## Step 8: offer the extras
 
@@ -283,7 +316,9 @@ Tell the owner, briefly:
 - how it learns: agents record lessons in their commit messages (and in their replies, once the
   session hook is on); the loop files them; the next session reads them. `knowledge/index.md` is
   the map, and `docs/getting-started.md` is their short guide;
-- what agents will always ask first: their release gates.
+- what agents will always ask first: their release gates;
+- how it stays current: the kit gets new versions, and "Update my workbench from <link to the kit>"
+  brings over what they want of one, at any time. Nothing updates by itself.
 
 Then suggest a small first task in one of their projects. The setup files in `scratch/` can stay;
 they are never committed.
@@ -291,7 +326,9 @@ they are never committed.
 ## Troubleshooting
 
 - **"already set up"**: `docs/setup-record.md` exists, so personalize ran before. Do not run it
-  again; edit the workbench directly instead.
+  again; edit the workbench directly instead, or follow `UPDATE.md` to bring it up to a newer kit.
+- **"Not a safe place for the workbench"**: the folder is synced or on a network drive. Copy the whole
+  folder to a local one that passes `system/location.py`, and open the agent there.
 - **Exit 1 (the final check failed), or a run that was interrupted**: personalize may have written
   some files. The problems list names each leftover placeholder or missing file. The clean fix is
   to start again from a fresh copy of the kit with the same answers file.

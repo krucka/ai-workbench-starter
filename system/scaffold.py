@@ -16,6 +16,7 @@ Commands::
     python system/scaffold.py add domain negotiation --title "Negotiation"
     python system/scaffold.py index     # refresh the generated tables in knowledge/index.md
     python system/scaffold.py list      # print every area as JSON
+    python system/scaffold.py pointers  # point Antigravity at each project's own rules
 
 Scaffolding writes skeleton files (structure, not lessons) from the templates
 in ``docs/templates/area/``. Lessons always go through the knowledge loop
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import date
@@ -57,10 +59,13 @@ _FILES: dict[str, list[tuple[str, str]]] = {
         ("knowledge-domain.md", "knowledge/domains/{name}.md"),
     ],
 }
-# Optional project-local agent rules (``--local-rules``).
+# Optional project-local agent rules (``--local-rules``). The last one is for Antigravity (Google's
+# Gemini), which loads no rule file below the folder it was opened in: see docs/rule-files.md.
+_POINTER = ("project-rule-pointer.md", ".agents/rules/project-{name}.md")
 _LOCAL_RULES: list[tuple[str, str]] = [
     ("project-AGENTS.md", "projects/{name}/AGENTS.md"),
     ("project-CLAUDE.md", "projects/{name}/CLAUDE.md"),
+    _POINTER,
 ]
 
 DEFAULT_RISK = "TBD: name the applicable classes from docs/operating-doctrine.md"
@@ -101,6 +106,44 @@ def area_files(kind: str, name: str, *, local_rules: bool = False) -> list[tuple
             raise ScaffoldError("--local-rules applies to projects only")
         pairs += _LOCAL_RULES
     return [(tpl, dest.format(name=name)) for tpl, dest in pairs]
+
+
+def pointer_description(name: str, title: str, purpose: str) -> str:
+    """The line Antigravity shows its model in every prompt, so it says what the project is.
+
+    Returned in double quotes with JSON's escapes, which YAML reads the same way.
+    """
+    about = title if not purpose or purpose.startswith("TBD") else f"{title}: {purpose.rstrip('.')}"
+    text = (
+        f"Read before any work in projects/{name}/ ({about}), even only reading it or answering "
+        "questions about it: that project's own rules."
+    )
+    return json.dumps(" ".join(text.split()), ensure_ascii=False)
+
+
+def missing_pointers(repo_root: Path) -> list[str]:
+    """Projects that have an ``AGENTS.md`` of their own and no pointer to it."""
+    return sorted(
+        rules.parent.name
+        for rules in (repo_root / "projects").glob("*/AGENTS.md")
+        if not os.path.lexists(repo_root / _POINTER[1].format(name=rules.parent.name))
+    )
+
+
+def write_pointers(repo_root: Path) -> list[str]:
+    """Write every missing pointer; existing ones are left as they are."""
+    created = []
+    template = repo_root / TEMPLATE_DIR / _POINTER[0]
+    for name in missing_pointers(repo_root):
+        readme = repo_root / "projects" / name / "README.md"
+        title, purpose = _describe(readme) if readme.exists() else (name, "")
+        values = {"name": name, "pointer": pointer_description(name, title, purpose)}
+        dest = _POINTER[1].format(name=name)
+        path = repo_root / dest
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_render(template.read_text(encoding="utf-8"), values), encoding="utf-8", newline="\n")
+        created.append(dest)
+    return created
 
 
 def entry_point(kind: str, name: str) -> str:
@@ -149,6 +192,7 @@ def add_area(
         "date": today or date.today().isoformat(),
         "scope": f"{kind}:{name}",
         "kind": kind,
+        "pointer": pointer_description(name, clean_title, clean_purpose),
     }
     for field in DETAIL_FIELDS:
         values[field] = " ".join(str(details.get(field) or "").split()) or "TBD"
@@ -358,13 +402,15 @@ def make_parser() -> argparse.ArgumentParser:
     add.add_argument(
         "--local-rules",
         action="store_true",
-        help="Projects: also create projects/<name>/AGENTS.md and CLAUDE.md for local agent rules.",
+        help="Projects: also create projects/<name>/AGENTS.md and CLAUDE.md for local agent rules, "
+        "and Antigravity's pointer to them.",
     )
     add.add_argument("--done", help="Projects: what done (or good) looks like.")
     add.add_argument("--who", help="Projects: who the work is for.")
     add.add_argument("--cadence", help="Projects: the deadline or rhythm, e.g. 'every Friday by 3 pm'.")
     sub.add_parser("index", help="Refresh the generated tables in knowledge/index.md.")
     sub.add_parser("list", help="Print every area as JSON.")
+    sub.add_parser("pointers", help="Write the missing .agents/rules/ pointers to projects' own rules.")
     return parser
 
 
@@ -393,6 +439,8 @@ def main(
         elif args.command == "index":
             changed = refresh_index(root)
             print(json.dumps({"index_changed": changed}, indent=2), file=stdout)
+        elif args.command == "pointers":
+            print(json.dumps({"created": write_pointers(root)}, indent=2), file=stdout)
         else:
             print(json.dumps(list_areas(root), indent=2), file=stdout)
     except (ScaffoldError, OSError) as exc:

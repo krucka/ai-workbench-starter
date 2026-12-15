@@ -70,6 +70,8 @@
     "Putting personal or confidential data into a new tool, service, or location.",
     "Making repository content visible outside it: a public repository, a public page, a gist, a shared link.",
     "Acting on a simulation, estimate or forecast that has not been checked against a source or a measurement.",
-    "Installing software or giving a tool new access to accounts or data."
+    "Installing software or giving a tool new access to accounts or data.",
+    "Leaving anything running after the session ends: a scheduled task, a service, a server, a startup entry. Say what it does, where it runs, how often, and how to stop it.",
+    "Accepting terms of service, a license or a consent box for the owner."
   ]
 }

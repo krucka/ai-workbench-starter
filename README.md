@@ -43,6 +43,10 @@ this kit). GitHub is optional: the workbench can live in a private GitHub reposi
 git server, or only on your computer (for example when your company's rules keep work data off
 personal accounts).
 
+**Pick a folder on a local drive, outside OneDrive, iCloud, Dropbox and Google Drive.** Your own user
+folder is a good place. Desktop and Documents usually are not: on many computers, above all at work,
+OneDrive has taken them over, and syncing breaks a git repository. The setup checks this first.
+
 **Option 1: GitHub template (recommended).** On this repository's GitHub page, click **Use this
 template**, then **Create a new repository**; name it (for example `ai-workbench`) and choose
 **Private**. Clone it, open Claude Code in the folder, and say:
@@ -65,17 +69,28 @@ a fresh history, and runs the setup.
 ZIP**. Unzip it where your workbench should live, open Claude Code in that folder, and say "Set up
 my workbench."
 
+## Already have a workbench from an older version?
+
+Open your agent in your workbench and say:
+
+> Update my workbench from <link to this repository>.
+
+It finds the version you have, shows you what has changed since and why, and brings over what you
+choose, on its own branch. What you changed yourself stays. This works from the first version on.
+[CHANGES.md](CHANGES.md) is the list.
+
 ## What the setup asks
 
 Plain-language questions, a few at a time: your name, the work you want help with, the software
 you use, which actions must always wait for your OK, any sensitive data involved, where the
-workbench should live, and which agents you use. The agent shows you the plan before it writes
-anything, and asks before anything leaves your computer.
+workbench should live, which agents you use, and how you want them to report to you. The agent shows
+you the plan before it writes anything, and asks before anything leaves your computer.
 
 ## For agents
 
 If you are an AI agent asked to set up a workbench from this kit, read [BOOTSTRAP.md](BOOTSTRAP.md)
-in full and follow it.
+in full and follow it. If you are asked to update a workbench that exists, read
+[UPDATE.md](UPDATE.md) instead.
 
 ## License
 

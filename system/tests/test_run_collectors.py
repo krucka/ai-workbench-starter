@@ -22,6 +22,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from system import location  # noqa: E402
 from system.reflect import from_agent_session  # noqa: E402
 from system.reflect import from_git_commit as gc  # noqa: E402
 from system.reflect import run_collectors as rc  # noqa: E402
@@ -378,6 +379,10 @@ class RealRepositoryTests(unittest.TestCase):
         env_patch.start()
         self.addCleanup(env_patch.stop)
         os.environ.pop("WORKBENCH_DEFAULT_SCOPE", None)
+        # A git hook runs with variables that name the real repository: without this, the commits
+        # below would land there.
+        for name in location.git_overrides():
+            os.environ.pop(name, None)
         self.repo = self.tmp / "repo"
         self.git("-c", "init.defaultBranch=main", "init", "-q", str(self.repo))
         self.commit(
