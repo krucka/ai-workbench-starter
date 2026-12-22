@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "project": "{{name}}",
+  "title": "{{title}} · Neural Graph",
+  "subtitle": "{{purpose}}",
+  "data_root": "neural/data",
+  "notice": null,
+  "domains": {
+    "core": {
+      "label": "Core records",
+      "description": "Primary structured items compiled from git",
+      "color": "#77baff",
+      "layer": 0,
+      "angle": 0.0
+    },
+    "evidence": {
+      "label": "Sources & evidence",
+      "description": "Supporting documents, notes, and reviews",
+      "color": "#6fd6b4",
+      "layer": 1,
+      "angle": 2.1
+    },
+    "waiting": {
+      "label": "Waiting targets",
+      "description": "Cross-file references awaiting a compiled target",
+      "color": "#f0b35e",
+      "layer": 5,
+      "angle": 0.5
+    }
+  },
+  "input_domains": {
+    "sample": "core"
+  },
+  "module_names": {
+    "sample": "Starter sample"
+  },
+  "kind_labels": {
+    "file": "Source",
+    "topic": "Topics",
+    "record": "Records"
+  },
+  "named_kinds": [
+    ["sample.json", "topic"],
+    ["sample.json", "record"]
+  ],
+  "seed_kinds": [
+    "sample/topic",
+    "sample/record"
+  ],
+  "context_kinds": [],
+  "phases": [
+    {
+      "id": "phase-0",
+      "title": "Phase 0 · Foundations",
+      "summary": "Manifest, starter lossless compiler, and live 2D/3D map verification.",
+      "steps": [
+        {
+          "id": "0-frame",
+          "title": "Starter frame & sample round-trip",
+          "detail": "Compiles neural/data/sample.json with lossless same_json proof.",
+          "files": ["sample.json"]
+        }
+      ]
+    },
+    {
+      "id": "phase-1",
+      "title": "Phase 1 · Knowledge graph",
+      "summary": "Compile authoritative project files and cross-file links into the graph.",
+      "steps": [
+        {
+          "id": "1a",
+          "title": "First authoritative data source",
+          "detail": "Replace or expand sample.json with your first real project file compiler.",
+          "brief": "1a-first-source.md"
+        },
+        {
+          "id": "1b",
+          "title": "Remaining sources & cross-links",
+          "detail": "Resolve waiting links across project files and verify full round-trip export.",
+          "brief": "1b-cross-links.md"
+        }
+      ]
+    },
+    {
+      "id": "phase-2",
+      "title": "Phase 2 · Local meaning index",
+      "summary": "Catalog local evidence by hash, benchmark local models, and build a local index.",
+      "steps": [
+        {
+          "id": "2a",
+          "title": "Read-only local evidence catalog",
+          "detail": "Hash-based inventory across local folders without inference or uploads.",
+          "brief": "2a-catalog.md"
+        },
+        {
+          "id": "2b",
+          "title": "Local model comparison",
+          "detail": "Benchmark candidate local embedding or caption models on a screened sample.",
+          "brief": "2b-models.md"
+        },
+        {
+          "id": "2c",
+          "title": "Local embedding & text index",
+          "detail": "Index owner-approved sources locally with privacy checks.",
+          "brief": "2c-index.md"
+        }
+      ]
+    },
+    {
+      "id": "ask",
+      "title": "Ask · Hybrid Graph RAG",
+      "summary": "Cited local Q&A combining vector search, keyword search, and graph links.",
+      "steps": [
+        {
+          "id": "ask",
+          "title": "Read-only tools & Ask interface",
+          "detail": "Verified against a project evaluation set with explicit refusal on missing evidence.",
+          "brief": "ask-rag.md"
+        }
+      ]
+    }
+  ]
+}

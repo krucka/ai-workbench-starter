@@ -24,6 +24,11 @@ fills in the README from what you tell it, and the new project shows up in `know
 Do the same for a piece of software you want agents to learn ("add a program for our CRM") or a
 topic that cuts across projects ("add a domain for negotiation").
 
+When a project grows rich in structured files, records, or evidence, add a neural knowledge graph
+and interactive 2D/3D map to it with `python system/scaffold.py neural <project>`
+(`docs/neural-graph.md`). You can also explore the workbench's own areas, decisions, and knowledge
+base in 2D and 3D at any time with `python system/neural_map.py serve`.
+
 ## How it gets smarter
 
 Every time an agent learns something (a gotcha, a working method, a mistake not to repeat) it

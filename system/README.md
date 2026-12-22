@@ -52,6 +52,9 @@ python system/reflect/from_manual.py --help        # capture one lesson by hand
 python system/recall.py project:<name> --cat       # read an area's knowledge
 python system/digest/weekly.py --since 2026-01-01  # audit what flowed and what waits
 python system/scaffold.py add project <name>       # create a new area
+python system/scaffold.py neural <project>         # add a neural graph plan and 2D/3D map to a project
+python system/neural_map.py check                  # compile, prove, and validate all neural graphs
+python system/neural_map.py serve --port 8765      # open the interactive 2D atlas and 3D network view
 ```
 
 ## Layout
@@ -62,6 +65,9 @@ python system/scaffold.py add project <name>       # create a new area
 - `curator/`: `classifier.py` and the owner's `rubric.md`, which sets the policy.
 - `absorb/`: `writer.py`, the only code that writes lessons into `knowledge/`.
 - `digest/`: `weekly.py`, the audit summary.
+- `neural/`: the standard-library neural knowledge-graph engine (`same.py`, `paths.py`, `rows.py`,
+  `engine.py`, `workbench.py`, `server.py`) and zero-dependency 2D Atlas + 3D Network `viewer/`.
+- `neural_map.py`: CLI for listing, checking, exporting, and serving neural maps.
 - `proposed/`: the gitignored staging queues.
 - `scaffold.py`, `recall.py`, `loop.py`, `envelope.py`: see their docstrings.
 - `tests/`: `python -m unittest discover -s system/tests` (offline, no installs).

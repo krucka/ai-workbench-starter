@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Neural Map · AI Workbench</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="map.css">
+  <script src="data/bundle.js" defer></script>
+  <script src="art.js" defer></script>
+  <script src="network_3d_core.js" defer></script>
+  <script src="network_3d.js" defer></script>
+  <script src="atlas.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand-wrap">
+      <label class="sr-only" for="target-select">Graph target</label>
+      <select id="target-select" class="target-select" aria-label="Select knowledge graph target"></select>
+    </div>
+    <div class="mode-switch" role="group" aria-label="Neural map view">
+      <button type="button" class="btn" data-mode="atlas" aria-pressed="true">Atlas</button>
+      <button type="button" class="btn" data-mode="3d" aria-pressed="false">3D Network</button>
+    </div>
+    <span id="fresh" role="status">Loading graph…</span>
+    <button id="refresh" class="btn" type="button">Refresh</button>
+  </header>
+  <main id="neural-atlas">
+    <div class="atlas-head"><h1 id="atlas-title">Neural map</h1></div>
+    <div class="atlas-board"></div>
+    <div class="sr-only" aria-live="polite"></div>
+    <noscript>Enable JavaScript to explore the 2D atlas and 3D neural network.</noscript>
+  </main>
+  <section id="neural-3d" aria-label="3D neural network" hidden></section>
+  <footer id="meta-bar" aria-label="Graph metadata">Read-only local projection · Git stays the truth</footer>
+</body>
+</html>

@@ -13,6 +13,78 @@ anew for every version.)
 - **Files** are the ones `bootstrap/update.py` compares and brings over.
 - **In your workbench** is what is left to do after the files are in.
 
+## 0.3.0 (December 2026)
+
+A reusable neural knowledge-graph structure — phased plan, ten checkable rules, lossless
+standard-library compiler core, and a zero-dependency interactive 2D Atlas and 3D Network viewer
+that maps the workbench itself out of the box and can be applied to any project.
+
+### 0.3.0-1: Neural knowledge-graph plan, rules, and chunked hand-off templates
+
+- **Why:** when a project grows into hundreds of structured records, cross-file references, and
+  local evidence files, flat markdown stops scaling. A phased knowledge-graph plan with ten
+  checkable rules (git stays the truth, intent first, verbatim claims, local privacy boundary,
+  one door, lossless round-trip proofs, and keeping the map current) keeps multi-agent work
+  grounded and auditable.
+- **Who needs it:** anyone who wants a repeatable neural knowledge-graph and Hybrid Graph RAG
+  blueprint for a data-rich project, or wants every agent to keep maps current when graphs change.
+- **Files:** `docs/neural-graph.md`, `docs/templates/neural/plan.md`,
+  `docs/templates/neural/briefs-README.md`, `docs/templates/neural/brief.md`,
+  `docs/templates/neural/manifest.json`, `docs/templates/neural/compilers-init.py`,
+  `docs/templates/neural/compilers-sample.py`, `docs/templates/neural/sample-data.json`,
+  `AGENTS.md`, `docs/getting-started.md`
+- **In your workbench:** nothing required right away. When a project is ready for a neural
+  knowledge graph, follow `docs/neural-graph.md`.
+
+### 0.3.0-2: Standard-library neural graph engine and workbench/project map CLI
+
+- **Why:** projects should be able to compile records, prove lossless `same_json` round-trip
+  exports, track unresolved cross-file waiting links, and inspect the workbench's own areas,
+  doctrine, decisions, failure logs, and knowledge base immediately without installing a database
+  first.
+- **Who needs it:** everyone who wants to inspect or verify their workbench or project knowledge
+  graphs offline with standard-library Python alone.
+- **Files:** `system/neural/__init__.py`, `system/neural/same.py`, `system/neural/paths.py`,
+  `system/neural/rows.py`, `system/neural/engine.py`, `system/neural/workbench.py`,
+  `system/neural/server.py`, `system/neural_map.py`, `system/README.md`,
+  `system/tests/test_neural.py`, `README.md`
+- **In your workbench:** run `python system/neural_map.py check` to verify the workbench graph
+  and any neural projects, or `python system/neural_map.py serve` to open the local viewer.
+
+### 0.3.0-3: Interactive 2D Atlas and 3D Network viewer (zero dependencies)
+
+- **Why:** inspecting a knowledge graph by reading JSON counts is slow and hides structure. A
+  zero-dependency local HTML/CSS/JS viewer gives every workbench and neural project a 2D
+  architecture atlas (flow, domain drill-downs, waiting links, build plan) and an interactive 3D
+  WebGL/Canvas2D network explorer (3-level zoom: Sources, Kinds, Items; Detailed view; Auto-zoom;
+  Force/Galaxy/Layers layouts; search; filters; shortest-path tracing; and built-in `? Help`).
+- **Who needs it:** anyone who took `0.3.0-2` and wants the interactive 2D map and 3D network
+  viewer locally or exported as a self-contained offline bundle.
+- **Files:** `system/neural/viewer/index.html`, `system/neural/viewer/map.css`,
+  `system/neural/viewer/art.js`, `system/neural/viewer/atlas.js`,
+  `system/neural/viewer/network_3d_core.js`, `system/neural/viewer/network_3d.js`
+- **In your workbench:** open the viewer with `python system/neural_map.py serve`, or export a
+  static offline copy to `scratch/neural-map` with `python system/neural_map.py build --out scratch/neural-map`.
+
+### 0.3.0-4: Scaffold a neural knowledge graph and map on any project
+
+- **Why:** setting up a project's neural plan, briefs folder, manifest, and first lossless
+  compiler by hand is repetitive and easy to wire inconsistently. One scaffold command creates a
+  working starter frame wired straight into `neural_map.py`.
+- **Who needs it:** anyone applying the neural knowledge-graph structure to an existing or future
+  project.
+- **Files:** `system/scaffold.py`, `system/tests/test_scaffold.py`
+- **In your workbench:** run `python system/scaffold.py neural <project>` whenever you want to
+  give a project its own neural plan, briefs, compiler registry, and 2D/3D map.
+
+### 0.3.0-5: Setup extras and kit metadata for 0.3.0
+
+- **Why:** new workbenches created from this version offer the 2D/3D map and neural scaffold in
+  Step 8 of `BOOTSTRAP.md` without slowing down the initial setup interview.
+- **Who needs it:** nobody with an existing workbench.
+- **Files in the kit only:** `BOOTSTRAP.md`, `CHANGES.md`, `README.md`, `VERSION`
+- **In your workbench:** nothing.
+
 ## 0.2.0 (December 2026)
 
 The first update: what a month of daily use, and the first setup on a work computer, taught.

@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "project": "{{name}}",
+  "sources": [
+    {
+      "id": "kickoff-note",
+      "kind": "note",
+      "title": "Starter kickoff record",
+      "body": "Replace sample.json with your project's authoritative files in Phase 1.",
+      "dated": "{{date}}"
+    }
+  ],
+  "topics": [
+    {
+      "id": "architecture",
+      "name": "Architecture",
+      "summary": "Core structure and boundaries."
+    },
+    {
+      "id": "validation",
+      "name": "Validation",
+      "summary": "Checks, benchmarks, and acceptance criteria."
+    }
+  ],
+  "records": [
+    {
+      "id": "rec-source-of-truth",
+      "name": "Git source of truth",
+      "topic": "architecture",
+      "status": "validated-once",
+      "source_id": "kickoff-note"
+    },
+    {
+      "id": "rec-round-trip",
+      "name": "Lossless export check",
+      "topic": "validation",
+      "status": "validated-once",
+      "source_id": "kickoff-note"
+    },
+    {
+      "id": "rec-next-input",
+      "name": "First real data file",
+      "topic": "architecture",
+      "status": "unverified",
+      "depends_on": "chunk-1a-input"
+    }
+  ]
+}

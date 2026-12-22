@@ -295,6 +295,9 @@ Offer each that applies in one line, and do only what the owner picks:
 
 - **Automatic lesson harvest** at the end of each agent session (`docs/knowledge-loop.md`, the
   session hook section).
+- **Interactive 2D map and 3D neural network view** of the workbench right away
+  (`<python> system/neural_map.py serve`), or scaffold a phased neural knowledge graph on any
+  data-rich project (`<python> system/scaffold.py neural <project>`; `docs/neural-graph.md`).
 - **A personal `~/.claude/CLAUDE.md`** with facts about their computer and rules for all their
   repositories (`docs/templates/user-global-CLAUDE.md`). It lives outside the repository: show
   them the text before writing it.

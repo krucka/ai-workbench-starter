@@ -23,6 +23,7 @@ sys.path.insert(0, str(KIT_ROOT))
 from system import scaffold  # noqa: E402
 
 TEMPLATES = KIT_ROOT / "docs" / "templates" / "area"
+NEURAL_TEMPLATES = KIT_ROOT / "docs" / "templates" / "neural"
 
 PROGRAM_PAIRS = [
     ("program-README.md", "programs/crm/README.md"),
@@ -94,6 +95,7 @@ class ScaffoldTestCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name).resolve()
         shutil.copytree(TEMPLATES, root / scaffold.TEMPLATE_DIR)
+        shutil.copytree(NEURAL_TEMPLATES, root / scaffold.NEURAL_TEMPLATE_DIR)
         return root
 
     def files_outside_templates(self, root: Path | None = None) -> set[str]:
@@ -731,6 +733,52 @@ class ScaffoldEdgeCaseTests(ScaffoldTestCase):
         # so no file gets an empty "# " heading.
         scaffold.add_area("program", "crm", repo_root=self.root, title="   ", refresh=False)
         self.assertEqual(self.areas_by_name()["crm"]["title"], "Crm")
+
+
+class NeuralScaffoldTests(ScaffoldTestCase):
+    def test_add_neural_creates_all_files_and_escapes_json_strings(self) -> None:
+        scaffold.add_area(
+            "project", "ops-hub", repo_root=self.root,
+            title='The "Ops" Hub', purpose='Track "live" \\ core items.',
+            risk="confidential", today="2026-01-02", refresh=False,
+        )
+        result = scaffold.add_neural("ops-hub", repo_root=self.root, today="2026-01-05")
+        expected = [dest for _, dest in scaffold.neural_files("ops-hub")]
+        self.assertEqual(result, {"project": "ops-hub", "target": "ops-hub", "created": expected})
+        for dest in expected:
+            with self.subTest(file=dest):
+                text = self.read(dest)
+                self.assertNotIn("{{", text)
+        manifest = json.loads(self.read("projects/ops-hub/neural/manifest.json"))
+        self.assertEqual(manifest["project"], "ops-hub")
+        self.assertEqual(manifest["title"], 'The "Ops" Hub · Neural Graph')
+        self.assertEqual(manifest["subtitle"], 'Track "live" \\ core items.')
+        self.assertIn("confidential", self.read("projects/ops-hub/neural/plan.md"))
+
+    def test_add_neural_refuses_missing_project_or_existing_files(self) -> None:
+        with self.assertRaises(scaffold.ScaffoldError) as ctx:
+            scaffold.add_neural("missing", repo_root=self.root)
+        self.assertIn("does not exist", str(ctx.exception))
+
+        scaffold.add_area("project", "alpha", repo_root=self.root, refresh=False)
+        existing = self.root / "projects" / "alpha" / "neural" / "plan.md"
+        existing.parent.mkdir(parents=True)
+        existing.write_text("custom\n", encoding="utf-8")
+        with self.assertRaises(scaffold.ScaffoldError) as ctx2:
+            scaffold.add_neural("alpha", repo_root=self.root)
+        self.assertIn("nothing written", str(ctx2.exception))
+        self.assertEqual(existing.read_text(encoding="utf-8"), "custom\n")
+
+    def test_cli_neural_command(self) -> None:
+        scaffold.add_area("project", "alpha", repo_root=self.root, title="Alpha", refresh=False)
+        out, err = io.StringIO(), io.StringIO()
+        code = scaffold.main(["neural", "alpha"], repo_root=self.root, stdout=out, stderr=err)
+        self.assertEqual((code, err.getvalue()), (0, ""))
+        self.assertEqual(json.loads(out.getvalue())["target"], "alpha")
+
+        out2, err2 = io.StringIO(), io.StringIO()
+        self.assertEqual(scaffold.main(["neural", "alpha"], repo_root=self.root, stdout=out2, stderr=err2), 2)
+        self.assertIn("already has neural files", err2.getvalue())
 
 
 if __name__ == "__main__":

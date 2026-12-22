@@ -52,6 +52,10 @@ On this machine Python runs as `{{setup.python}}`; use that wherever these docs 
   (`docs/templates/evidence-manifest.md`).
 - Record broken assumptions in the project's `failures.md`. Failure logs are append-only: correct
   an entry with a new dated entry, never by rewriting history.
+- Every change to a neural knowledge graph (its plan, briefs, compilers, registered data, or map)
+  must keep its 2D Atlas and 3D Network current in the same change (`docs/neural-graph.md`,
+  "Keeping the map current"), and pass `python system/neural_map.py check`. This applies to every
+  agent.
 
 Pause for the owner before any of these release gates, and wait for an explicit yes for that
 action:
@@ -134,6 +138,7 @@ Create projects, programs and domains with the scaffold, never by hand:
 python system/scaffold.py add project <name> --title "..." --purpose "..." --risk <class> --done "..." --who "..." --cadence "..."
 python system/scaffold.py add program <name> --title "..." --purpose "..."
 python system/scaffold.py add domain <name> --title "..." --purpose "..."
+python system/scaffold.py neural <project>
 ```
 
 It writes the skeleton files and updates `knowledge/index.md`. Fill in the project README with
@@ -148,6 +153,9 @@ the owner's words; mark anything unknown `TBD` rather than inventing it.
 - **Short rule files.** Keep this file and every project's `AGENTS.md` under 20,000 bytes: some
   agents read only the start of a longer one and do not say so (`docs/rule-files.md`). Move long
   reference text into a doc the file names, and keep the rule itself here.
+- **Neural map and 3D view.** Explore the workbench and any neural project in 2D and 3D with
+  `python system/neural_map.py serve` (read-only loopback) or export an offline copy with
+  `python system/neural_map.py build --out scratch/neural-map` (`docs/neural-graph.md`).
 - **Updates.** This workbench came from the AI Workbench Starter kit,
   <https://github.com/krucka/ai-workbench-starter>; `docs/setup-record.md` has its version. Only when
   the owner asks for an update, clone the kit into `scratch/workbench-kit` and follow its `UPDATE.md`.

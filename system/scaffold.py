@@ -17,6 +17,7 @@ Commands::
     python system/scaffold.py index     # refresh the generated tables in knowledge/index.md
     python system/scaffold.py list      # print every area as JSON
     python system/scaffold.py pointers  # point Antigravity at each project's own rules
+    python system/scaffold.py neural onboarding  # add a neural knowledge graph and 2D/3D map to a project
 
 Scaffolding writes skeleton files (structure, not lessons) from the templates
 in ``docs/templates/area/``. Lessons always go through the knowledge loop
@@ -39,6 +40,16 @@ KINDS = ("program", "project", "domain")
 INDEX_BEGIN = "<!-- BEGIN GENERATED: areas (python system/scaffold.py index) -->"
 INDEX_END = "<!-- END GENERATED: areas -->"
 TEMPLATE_DIR = Path("docs") / "templates" / "area"
+NEURAL_TEMPLATE_DIR = Path("docs") / "templates" / "neural"
+
+_NEURAL_FILES: list[tuple[str, str]] = [
+    ("plan.md", "projects/{name}/neural/plan.md"),
+    ("briefs-README.md", "projects/{name}/neural/briefs/README.md"),
+    ("manifest.json", "projects/{name}/neural/manifest.json"),
+    ("compilers-init.py", "projects/{name}/neural/compilers/__init__.py"),
+    ("compilers-sample.py", "projects/{name}/neural/compilers/sample.py"),
+    ("sample-data.json", "projects/{name}/neural/data/sample.json"),
+]
 
 # (template file, destination) pairs per kind; "{name}" is filled in.
 _FILES: dict[str, list[tuple[str, str]]] = {
@@ -106,6 +117,72 @@ def area_files(kind: str, name: str, *, local_rules: bool = False) -> list[tuple
             raise ScaffoldError("--local-rules applies to projects only")
         pairs += _LOCAL_RULES
     return [(tpl, dest.format(name=name)) for tpl, dest in pairs]
+
+
+def neural_files(name: str) -> list[tuple[str, str]]:
+    """Template/destination pairs for scaffolding a project's neural knowledge graph."""
+    validate_name(name)
+    return [(tpl, dest.format(name=name)) for tpl, dest in _NEURAL_FILES]
+
+
+def _json_escape(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)[1:-1]
+
+
+def add_neural(
+    name: str,
+    *,
+    repo_root: Path,
+    today: str | None = None,
+) -> dict[str, Any]:
+    """Scaffold ``projects/<name>/neural/`` for an existing project; refuse if missing or already set up."""
+    validate_name(name)
+    project_dir = repo_root / "projects" / name
+    if not project_dir.is_dir():
+        raise ScaffoldError(
+            f"project {name!r} does not exist at projects/{name}/; create it first with "
+            f"`python system/scaffold.py add project {name}`"
+        )
+    pairs = neural_files(name)
+    existing = [dest for _, dest in pairs if (repo_root / dest).exists()]
+    if existing:
+        raise ScaffoldError(
+            f"project {name!r} already has neural files: {', '.join(existing)}; nothing written"
+        )
+    readme = project_dir / "README.md"
+    title, purpose = _describe(readme) if readme.is_file() else (name.replace("-", " ").capitalize(), "")
+    clean_title = " ".join(title.split()) or name.replace("-", " ").capitalize()
+    clean_purpose = " ".join(purpose.split()) or f"Structured knowledge graph for {clean_title}."
+    clean_risk = _project_risk(repo_root, name) or DEFAULT_RISK
+    values = {
+        "name": name,
+        "title": clean_title,
+        "purpose": clean_purpose,
+        "risk": clean_risk,
+        "date": today or date.today().isoformat(),
+        "scope": f"project:{name}",
+    }
+    json_values = {k: _json_escape(v) for k, v in values.items()}
+    py_values = {k: v.replace('"""', "'''") for k, v in values.items()}
+    templates = repo_root / NEURAL_TEMPLATE_DIR
+    rendered: list[tuple[Path, str]] = []
+    for tpl, dest in pairs:
+        tpl_path = templates / tpl
+        if not tpl_path.exists():
+            raise ScaffoldError(f"missing neural template {tpl_path.relative_to(repo_root)}")
+        raw = tpl_path.read_text(encoding="utf-8")
+        chosen = json_values if dest.endswith(".json") else (py_values if dest.endswith(".py") else values)
+        rendered.append((repo_root / dest, _render(raw, chosen)))
+    created: list[str] = []
+    for path, text in rendered:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8", newline="\n")
+        created.append(path.relative_to(repo_root).as_posix())
+    return {
+        "project": name,
+        "target": name,
+        "created": created,
+    }
 
 
 def pointer_description(name: str, title: str, purpose: str) -> str:
@@ -411,6 +488,8 @@ def make_parser() -> argparse.ArgumentParser:
     sub.add_parser("index", help="Refresh the generated tables in knowledge/index.md.")
     sub.add_parser("list", help="Print every area as JSON.")
     sub.add_parser("pointers", help="Write the missing .agents/rules/ pointers to projects' own rules.")
+    neu = sub.add_parser("neural", help="Add a neural knowledge-graph plan, briefs, compiler frame, and 2D/3D map to a project.")
+    neu.add_argument("name", help="Existing project slug under projects/, e.g. customer-onboarding.")
     return parser
 
 
@@ -441,6 +520,8 @@ def main(
             print(json.dumps({"index_changed": changed}, indent=2), file=stdout)
         elif args.command == "pointers":
             print(json.dumps({"created": write_pointers(root)}, indent=2), file=stdout)
+        elif args.command == "neural":
+            print(json.dumps(add_neural(args.name, repo_root=root), indent=2), file=stdout)
         else:
             print(json.dumps(list_areas(root), indent=2), file=stdout)
     except (ScaffoldError, OSError) as exc:

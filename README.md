@@ -30,11 +30,13 @@ After a setup conversation of about ten minutes, a private repository with:
   and an incident log.
 - `knowledge/`: the knowledge base, with a map, an entry point per area, and a confidence ladder
   (`unverified`, `validated-once`, `validated-repeatedly`).
-- `system/`: the knowledge loop (capture, curate, absorb, recall), in standard-library Python
-  with an offline test suite. No API keys, no paid services.
-- `docs/`: an operating doctrine with your own risk classes and release gates, templates for
-  evidence manifests and decision records, and guides for attribution, handing work between
-  sessions, security and an optional AI review loop.
+- `system/`: the knowledge loop (capture, curate, absorb, recall) and a neural knowledge-graph
+  engine with a zero-dependency interactive 2D Atlas and 3D Network viewer, all in standard-library
+  Python plus vanilla HTML/CSS/JS. No API keys, no paid services.
+- `docs/`: an operating doctrine with your own risk classes and release gates, a phased neural
+  knowledge-graph plan and hand-off templates, templates for evidence manifests and decision
+  records, and guides for attribution, handing work between sessions, security and an optional AI
+  review loop.
 
 ## Quick start
 
