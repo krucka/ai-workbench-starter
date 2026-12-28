@@ -15,7 +15,7 @@
 "bootstrap/tests/test_update.py": "58446803e21eb794d723434a00f238dd2c7f9ac6e47cf7b9775b44ceb217a575",
 "bootstrap/update.py": "72af4b943930496c6bb9d9a4738326c16db20ced9d6620a3b8391457a8ab4903",
 "BOOTSTRAP.md": "5d30a7d09d0848a000ebbb4abf771ffe6b04317350059f9b9230af096260fab2",
-"CHANGES.md": "84105fede9e214fc3b22928c6e9a93072d9451e55442875c2f828b25f69c45bf",
+"CHANGES.md": "2a457d8f1c41f4f7837dcb0264d45637eeeab927b1eb13a94b7021e8a4a3c2a5",
 "CLAUDE.md": "20c11342383a0ab88ca17862163f0f8ffe55143c8599c03da155182db19a624b",
 "CLAUDE.md.tmpl": "0f2814294c97ecab91c924d5ba9187524fc8431f0e4465e1d96ba292b545a9e8",
 "docs/agent-attribution.md": "2a64ae1a86a0c07faff127a9a8b5b09da8468d3fd6b66a7d688defc1c7f779fb",
@@ -113,7 +113,7 @@
 "system/reflect/from_agent_session.py": "aa07791721fcd5f1352b3563e90346d6b2c46b79f32163f5617e6c8fef001263",
 "system/reflect/from_git_commit.py": "fc97de2e339f982b7e4c4ef9c1fc454a3449091da4fa075a090d5608cab518a9",
 "system/reflect/from_manual.py": "e02b1fadbbc440ddc7629218ad3bd2c3275b74693468f2a2872db3f13d4d5ebc",
-"system/reflect/from_marks.py": "e4aa609f82f4bb50847cb6bc5d576113fd8bc19219c15c66847f76ae0a43d3bf",
+"system/reflect/from_marks.py": "8afe110bd0d6ec4a9a4aede01403b2fc3f2ed63ecb45ab32a4cf80c0129132c5",
 "system/reflect/README.md": "cacf5a803e55f7f358f42a9c68fcd4a0d8016bc6bdc23e9c56ad04661bf4258b",
 "system/reflect/run_collectors.py": "09e42de35e526871088867c2fa1ee16b996509afbd76bfae2d2aba23fbe66ae1",
 "system/reflect/sibling_repos.json": "86affe9f3259d3152cc19435881154fea4071ccbc727a48ac6c89bb6d4e3a4ac",
@@ -125,7 +125,7 @@
 "system/tests/test_from_git_commit.py": "eee44fc1d3a03375d1e6ef453effd2430ff9c465d9b1b9ecf6aa303c32c0014a",
 "system/tests/test_from_git_commit_siblings.py": "e4d725ee8a4e8e3e8c1f7ab608541608248163ebd3dac0e355522b56354c1b6b",
 "system/tests/test_from_manual.py": "c4c94c7e6d93bceedfdc5233cdf853c64b7619ef29a3dc9ccae76055608a849c",
-"system/tests/test_from_marks.py": "d6c5491fcf911f08c846e02f64bd8ae695e3d9fbfc1d7d3eb8bb2d997b6a1804",
+"system/tests/test_from_marks.py": "3d84154e019ea8361aeb76d4ae6a3370243ae3135de45fc302a8e05ee04ffb7e",
 "system/tests/test_location.py": "e168fe235d45e71128296198e82cd15d4eb192b9cc52bd2f4ae19789319950a0",
 "system/tests/test_neural.py": "9217f013f5fd4fb48479a24681a473d6a7f17b6fa249e782c5a86d2c3a460909",
 "system/tests/test_pipeline.py": "f1c294891efb85deb36988cc6799621efb81abe18e872f67cef4cd11eb455bd4",
@@ -137,5 +137,5 @@
 "system/turn.py": "d0a889cfff711d0c045db8e2220a8f3979b2e6fc6e0b33da687bbda6b1efd13b",
 "tools/README.md": "f63bbd02b66d75623e9168a5761070796c22c03e276f88d28d092e9ad4416a39",
 "UPDATE.md": "52521a4dbc08657d7f0518dd903832ce2a8a05e682f5511c5d4053ebc1236078",
-"VERSION": "40b8eb4000a913a7791090535f291d3d369874162a89ef3c9e3d4e887a1b9e79"
+"VERSION": "f62184cee8787f2f6941c82041a5725d4edc9aa293ebe5dbf664406e82ec1fe1"
 }

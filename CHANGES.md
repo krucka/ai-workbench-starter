@@ -13,6 +13,26 @@ anew for every version.)
 - **Files** are the ones `bootstrap/update.py` compares and brings over.
 - **In your workbench** is what is left to do after the files are in.
 
+## 0.4.1 (December 2026)
+
+Bug-fix release for Python 3.10 compatibility in owner-word mark timestamps.
+
+### 0.4.1-1: Python 3.10 compatibility for owner-word mark timestamps
+
+- **Why:** `system/reflect/from_marks.py` passed UTC timestamps ending in `Z` directly to
+  `datetime.fromisoformat()`, which raises `ValueError` on Python 3.10 (trailing `Z` support was
+  added in Python 3.11).
+- **Who needs it:** anyone running the workbench on Python 3.10 (safe on newer Python too).
+- **Files:** `system/reflect/from_marks.py`, `system/tests/test_from_marks.py`
+- **In your workbench:** nothing beyond the files; run `python -m unittest discover -s system/tests`.
+
+### 0.4.1-2: Kit metadata for 0.4.1
+
+- **Why:** raises the kit version to `0.4.1` and records the fix in `CHANGES.md`.
+- **Who needs it:** nobody with an existing workbench.
+- **Files in the kit only:** `CHANGES.md`, `VERSION`
+- **In your workbench:** nothing.
+
 ## 0.4.0 (December 2026)
 
 Project Brain search and real-use lesson trust (`system/ask.py`), conflict-free harvesting, a live

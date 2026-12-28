@@ -183,6 +183,10 @@ class FromMarksTests(unittest.TestCase):
         self.assertEqual(len(res["changed"]), 1)
         self.assertEqual(res["changed"][0]["now"], "validated-once")
         self.assertIn("Owner's word", res["changed"][0]["why"])
+        self.assertEqual(
+            from_marks._parse_iso_timestamp("2026-12-28T05:25:40Z"),
+            from_marks._parse_iso_timestamp("2026-12-28T05:25:40+00:00"),
+        )
 
     def test_pr_and_matching_commit_alias_count_as_one_confirmation(self) -> None:
         domain_lesson = [l for l in lessons.load(self.root) if l.scope == "domain:tooling"][0]

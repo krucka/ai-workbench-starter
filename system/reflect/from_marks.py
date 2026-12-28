@@ -316,13 +316,21 @@ def sources(mark: dict[str, Any]) -> list[str]:
     return out
 
 
+def _parse_iso_timestamp(raw: str) -> datetime:
+    """Parse an ISO-8601 timestamp including trailing ``Z`` on Python 3.10+."""
+    text = str(raw).strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    return datetime.fromisoformat(text)
+
+
 def weigh(mark: dict[str, Any], source: str, lesson: store.Lesson, history: History) -> Proof:
     outcome, note = mark["outcome"], _sentence(mark.get("note"))
     verb = outcome.capitalize()
     if not note:
         raise Waits("does not say what showed it")
     if source == OWNER_WORD:
-        day = datetime.fromisoformat(mark["at"]).astimezone().date().isoformat()
+        day = _parse_iso_timestamp(mark["at"]).astimezone().date().isoformat()
         return Proof(
             outcome,
             source,
