@@ -31,9 +31,23 @@ first two apart. In 5.1:
   `${PIPESTATUS[0]}`. PowerShell keeps the program's own status in `$LASTEXITCODE`.
 - Python that prints into a pipe or a file uses the old Windows code page and stops with an error at a
   character such as an arrow. Set `PYTHONUTF8=1` first.
-- Git Bash rewrites an argument that starts with a slash: `/E` arrives as `E:/`. Put
-  `MSYS_NO_PATHCONV=1` in front of the command.
+- Git Bash rewrites an argument that starts with a slash: `/E` arrives as `E:/`, and
+  `git sparse-checkout set /dir/` rewrites `/dir/` into a path under the Git install directory and
+  matches nothing. Put `MSYS_NO_PATHCONV=1` in front of the command (or pass relative paths without
+  a leading slash, like `dir/`).
 - `python` may only open the Microsoft Store. `AGENTS.md` names the command that works on this computer.
+
+## Local HTTP servers and loopback tests on Windows
+
+- **Drain POST bodies before sending an error response.** In Python's `http.server` on Windows,
+  refusing a `POST` request (403, 400, 413) before reading its `Content-Length` bytes causes
+  Windows TCP to send a connection reset (`RST`), turning a clean HTTP error into a socket reset
+  error in the client. Always read and discard bounded request bodies before writing the error
+  response and closing the connection.
+- **Ephemeral port exhaustion in loopback test suites.** Rapidly opening and closing hundreds of
+  short-lived TCP connections to `127.0.0.1` leaves sockets in `TIME_WAIT` (~120 s by default on
+  Windows). Reuse one test server per test class where safe, keep test fixtures concise, and close
+  `urllib` response and `HTTPError` objects explicitly so connections release cleanly.
 
 ## What is blocked or not found
 

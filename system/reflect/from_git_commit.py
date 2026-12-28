@@ -140,10 +140,12 @@ from typing import Any, Sequence
 
 try:
     from system import envelope as env
+    from system import location
     from system.reflect import cursor as harvest_cursor
 except ModuleNotFoundError:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from system import envelope as env
+    from system import location
     from system.reflect import cursor as harvest_cursor
 
 
@@ -407,12 +409,14 @@ def run_git_log(
         cmd.append(rev_range)
     elif since_ref:
         cmd.append(f"{since_ref}..HEAD")
-    completed = runner(
-        cmd,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
+    kwargs: dict[str, Any] = {
+        "capture_output": True,
+        "text": True,
+        "encoding": "utf-8",
+    }
+    if runner is subprocess.run:
+        kwargs["env"] = location.git_environment()
+    completed = runner(cmd, **kwargs)
     if completed.returncode != 0:
         raise EnvelopeError(
             f"git log failed (exit {completed.returncode}): "

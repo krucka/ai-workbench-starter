@@ -42,3 +42,18 @@ goes on the branch. A message is never the only copy of an instruction.
 | Results, readings, verdicts | the session that has them -> an "Outcome" append on the record |
 | Step lists, checklists, what is owed | the session that wrote them -> the record on the branch |
 | Corrections to earlier evidence | whoever finds them -> a dated `failures.md` append on the branch |
+
+## Write it so that the next session finds it
+
+`python system/ask.py work now <area>` and `python system/ask.py work find "<question>"` read
+Markdown files outside `knowledge/` (`projects/`, `programs/`, `tools/`, `docs/`). They cannot
+find answers that live only in chat history or inside generated HTML.
+
+- **Put current state under clear Markdown headings** (`## Status`, `## Next steps`, `## Open
+  questions`, `## Decisions`, `## Failures`) in the project's `README.md` or dated notes, with an
+  explicit `YYYY-MM-DD` date near the heading so `work now` can tell how fresh it is.
+- **Name concrete terms, not only pronouns or jargon:** include the tool, file, error message, or
+  decision subject in the heading or opening sentence so word search lands on the exact passage.
+- **When a search misses a real answer**, log it with
+  `python system/ask.py work missed "<question>" --answer "<file or note>"` so you can see where
+  prose was missing or phrased differently.

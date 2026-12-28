@@ -27,6 +27,7 @@ only on hard errors (bad revision, unreadable file, ...).
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import json
 import sys
 from pathlib import Path
@@ -34,19 +35,19 @@ from typing import Any, Sequence
 
 try:
     from system import envelope as env
-    from system import scaffold
+    from system import scaffold, turn
     from system.absorb import writer
     from system.curator import classifier
     from system.digest import weekly
-    from system.reflect import from_agent_session, from_git_commit
+    from system.reflect import from_agent_session, from_git_commit, from_marks, unfiled
 except ModuleNotFoundError:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from system import envelope as env
-    from system import scaffold
+    from system import scaffold, turn
     from system.absorb import writer
     from system.curator import classifier
     from system.digest import weekly
-    from system.reflect import from_agent_session, from_git_commit
+    from system.reflect import from_agent_session, from_git_commit, from_marks, unfiled
 
 
 def repo_root_from_file() -> Path:
@@ -54,6 +55,38 @@ def repo_root_from_file() -> Path:
 
 
 def run_loop(
+    *,
+    repo_root: Path,
+    since_ref: str | None = None,
+    rev_range: str | None = None,
+    max_count: int | None = None,
+    default_scope: str | None = None,
+    pr_hint: int | None = None,
+    transcript: Path | None = None,
+    dry_run: bool = False,
+    siblings: bool = False,
+    sibling_registry: Sequence[from_git_commit.SiblingRepo] | None = None,
+    mine: bool = False,
+    offline: bool = False,
+    stderr: Any = sys.stderr,
+) -> dict[str, Any]:
+    with nullcontext() if dry_run else turn.taken(repo_root, mine=mine, offline=offline):
+        return _run_loop_locked(
+            repo_root=repo_root,
+            since_ref=since_ref,
+            rev_range=rev_range,
+            max_count=max_count,
+            default_scope=default_scope,
+            pr_hint=pr_hint,
+            transcript=transcript,
+            dry_run=dry_run,
+            siblings=siblings,
+            sibling_registry=sibling_registry,
+            stderr=stderr,
+        )
+
+
+def _run_loop_locked(
     *,
     repo_root: Path,
     since_ref: str | None = None,
@@ -111,6 +144,7 @@ def run_loop(
             default_scope=default_scope,
             dry_run=dry_run,
         )
+    collected["marks"] = from_marks.harvest(repo_root=repo_root, dry_run=dry_run)
     summary["collected"] = collected
 
     # 2. Classify everything pending.
@@ -143,7 +177,12 @@ def run_loop(
         scaffold.refresh_index(repo_root) if (changed and not dry_run) else False
     )
 
-    # 5. Digest of this run's window: the audit record.
+    # 5. Audit merged Lesson: trailers on main that no harvest has taken in.
+    summary["unfiled"] = unfiled.find(repo_root)
+    if note := unfiled.summary(summary["unfiled"]):
+        print(f"loop.py: {note}", file=stderr)
+
+    # 6. Digest of this run's window: the audit record.
     summary["digest"] = weekly.summarize(repo_root, since=started_at)
     return summary
 
@@ -175,6 +214,16 @@ def make_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--mine",
+        action="store_true",
+        help="On main, allow running while uncommitted harvest changes from your own session wait.",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Skip fetching origin/main before harvesting on main.",
+    )
     return parser
 
 
@@ -199,8 +248,13 @@ def main(
             transcript=args.transcript,
             dry_run=args.dry_run,
             siblings=args.siblings,
+            mine=args.mine,
+            offline=args.offline,
             stderr=stderr,
         )
+    except turn.NotNow as exc:
+        print(f"loop.py: {exc}", file=stderr)
+        return turn.EXIT
     except (env.EnvelopeError, writer.AbsorbError, OSError) as exc:
         print(f"loop.py: {exc}", file=stderr)
         return 2

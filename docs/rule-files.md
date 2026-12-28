@@ -35,6 +35,11 @@ This was learned the hard way: in December 2026 a 39,157-byte `AGENTS.md` reache
   the rule itself in `AGENTS.md` with the doc's name: "Read `docs/<name>.md` before you <do that>".
 - Put the rules that matter most near the top. A cut always takes the end.
 - Check that nothing was lost: every rule in the old text is still in `AGENTS.md` or in a doc it names.
+- **Audit every shortened clause word by word.** Condensing prose to get under the 20,000-byte cap
+  often drops qualifiers silently (a release gate exception, an explicit stop condition, an exit
+  code, or a safety caveat). Compare the before and after clause by clause before opening a review,
+  and treat any rule-file restructure as a real code change that gets full review rather than a
+  doc-only pass.
 
 ## Checking what an agent really has
 

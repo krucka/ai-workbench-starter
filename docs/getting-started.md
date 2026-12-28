@@ -26,22 +26,26 @@ topic that cuts across projects ("add a domain for negotiation").
 
 When a project grows rich in structured files, records, or evidence, add a neural knowledge graph
 and interactive 2D/3D map to it with `python system/scaffold.py neural <project>`
-(`docs/neural-graph.md`). You can also explore the workbench's own areas, decisions, and knowledge
-base in 2D and 3D at any time with `python system/neural_map.py serve`.
+(`docs/neural-graph.md`, `docs/project-brain.md`). You can also explore the workbench's own
+Knowledge & Harvest Graph — areas, individual lessons, trust standing, harvest queues, 3D Diff,
+and Glass-Box Ask — at any time with `python system/neural_map.py serve`.
 
 ## How it gets smarter
 
 Every time an agent learns something (a gotcha, a working method, a mistake not to repeat) it
 records the lesson: usually as a `Lesson:` line in a commit, sometimes in its reply. The knowledge
-loop files the lesson under the right project, program or topic, and the next session reads it
+loop files the lesson under the right project, program or topic, and the next session searches it
 before starting. You can:
 
-- ask "what do we know about <project>?" (the agent runs `python system/recall.py`);
+- search lessons or project status with `python system/ask.py lessons find "<job>"` and
+  `python system/ask.py work now <project>` (or dump one area with `python system/recall.py`);
+- promote or invalidate lessons from real outcomes (`python system/ask.py lessons mark <id> held|failed --pr <N> --note "..."`);
 - ask for the digest ("what did the workbench learn this week?"), which is
   `python system/digest/weekly.py --since <date>`;
 - correct a lesson by telling the agent what is wrong; the fix goes through the loop.
 
-New lessons start as `unverified`. They are promoted when real results confirm them.
+New lessons start as `unverified`. They earn `validated-once` and `validated-repeatedly` only when
+backed by external proof (merged PRs, commits, tests, or your own words).
 
 ## Your controls
 

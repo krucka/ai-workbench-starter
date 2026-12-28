@@ -248,7 +248,7 @@ them the full rules. With their OK:
    ```text
    <python> system/reflect/from_manual.py --claim "Python runs as <python> on this machine." --evidence "<python> --version printed <version> during setup on <date>." --scope domain:tooling --type api-reference --confidence medium --destination knowledge/domains/tooling.md --content-file scratch/lesson.md
    <python> system/loop.py
-   <python> system/recall.py domain:tooling --cat
+   <python> system/ask.py lessons find "running python on this machine"
    ```
 
    The loop's summary should show one envelope accepted and one knowledge file changed. Show the
@@ -295,9 +295,10 @@ Offer each that applies in one line, and do only what the owner picks:
 
 - **Automatic lesson harvest** at the end of each agent session (`docs/knowledge-loop.md`, the
   session hook section).
-- **Interactive 2D map and 3D neural network view** of the workbench right away
-  (`<python> system/neural_map.py serve`), or scaffold a phased neural knowledge graph on any
-  data-rich project (`<python> system/scaffold.py neural <project>`; `docs/neural-graph.md`).
+- **Interactive 2D map and 3D neural network view** of the workbench's Knowledge & Harvest Graph
+  right away (`<python> system/neural_map.py serve` — includes live harvest trust standing, 3D
+  Diff, and Glass-Box Ask), or scaffold a phased neural knowledge graph on any data-rich project
+  (`<python> system/scaffold.py neural <project>`; `docs/neural-graph.md`, `docs/project-brain.md`).
 - **A personal `~/.claude/CLAUDE.md`** with facts about their computer and rules for all their
   repositories (`docs/templates/user-global-CLAUDE.md`). It lives outside the repository: show
   them the text before writing it.

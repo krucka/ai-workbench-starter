@@ -12,6 +12,12 @@ When you start a session in this repo:
 {{block.sync_step}}
 2. Read `knowledge/index.md`, the map of everything the workbench knows.
 3. Load the knowledge for your task:
+   - As soon as you can describe the job, search the lessons in 10–25 words of your own:
+     `python system/ask.py lessons find "<tools, file types, folders, likely pitfalls>"`. Check a
+     lesson before relying on it unless its standing says it was validated; when a run proves one
+     true or false, record it with `python system/ask.py lessons mark <id> held|failed --pr <N> --note "<what showed it>"`.
+   - Picking up a project or asked where it stands: `python system/ask.py work now <name>`, or
+     search work records outside `knowledge/` with `python system/ask.py work find "<question>"`.
    - Working in `projects/<name>/`: run `python system/recall.py project:<name> --cat`, read the
      project's `README.md`, and its `AGENTS.md` if it has one. A project's own rules win inside
      its folder.
@@ -21,7 +27,8 @@ When you start a session in this repo:
    - Reaching for a shared utility: check `tools/README.md`.
    - On a Windows computer: read `docs/windows-notes.md` before your first shell command.
 4. Read `docs/operating-doctrine.md` before any work above the `read-only` risk class, any loop
-   that runs unattended, and anything near a release gate.
+   that runs unattended, and anything near a release gate, and read
+   `docs/human-centered-design.md` before shaping anything a human sees, touches, or operates.
 5. When you learn something worth keeping, capture it through the knowledge loop (below). Never
    edit `knowledge/` by hand.
 6. Never modify `system/curator/rubric.md` or anything under `knowledge/meta/`. Both belong to the
@@ -129,6 +136,27 @@ lessons arrive as low-confidence and `unverified`; promote one only with cited e
 envelopes wait in `system/proposed/needs-review/`, summarize each for the owner in plain words and
 ask whether to apply, edit, or drop it. Apply an approved one with
 `python system/absorb/writer.py --file <path>`.
+
+Only one harvest runs at a time (`system/turn.py` holds a lock, stops if uncommitted harvest files
+wait, and checks `origin/main` when on `main`); each harvest also processes recorded lesson marks
+(`from_marks.py`) and flags merged `Lesson:` trailers on `main` that were never filed.
+
+## Human-centered design
+
+Everything built here — UIs, dashboards, 3D maps, alerts, runbooks, CLIs, reports, and physical or
+3D-printed parts — follows Don Norman's human-centered design principles
+(`docs/human-centered-design.md`):
+
+- **Mental model first, no wrapper makeovers:** design around what the person wants to see, decide,
+  or do — never internal tables or legacy seams; cut redundant chrome rather than wrapping an old
+  tool.
+- **Discoverability, signifiers, affordances & mapping:** state and actions read on sight;
+  interactive vs. read-only and live vs. modeled/unlocated stay distinct; controls map spatially
+  to what they affect; one action does one thing.
+- **Honest feedback & constraints (poka-yoke):** never fail silently or fake success; show actual
+  active state; keep optional actions hidden until they apply (or disabled with a reason); prompt
+  before discarding drafts; verify mechanics empirically and with a real person. Never trade
+  safety warnings, fallbacks, or honesty for minimalism.
 
 ## New areas
 

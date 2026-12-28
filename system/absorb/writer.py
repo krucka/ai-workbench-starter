@@ -10,6 +10,7 @@ Every write is recorded in ``system/absorb/log.jsonl``.
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import json
 import sys
 from pathlib import Path
@@ -17,9 +18,11 @@ from typing import Any, Sequence
 
 try:
     from system import envelope as env
+    from system import scaffold, turn
 except ModuleNotFoundError:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from system import envelope as env
+    from system import scaffold, turn
 
 
 class AbsorbError(RuntimeError):
@@ -440,10 +443,37 @@ def _validate_operation_target(
                 f"destination does not exist for {operation} operation: "
                 f"{checked['proposed_destination']}"
             )
+        if checked["proposed_destination"].replace("\\", "/") == "knowledge/index.md":
+            _check_index_generated_guard(
+                destination, checked["proposed_edit"]["content"], operation
+            )
         return
     raise AbsorbError(
         f"operation {operation!r} is not supported by the absorber"
     )
+
+
+def _check_index_generated_guard(destination: Path, content: str, operation: str) -> None:
+    """Refuse envelopes that edit inside the generated marker block of ``knowledge/index.md``."""
+    text = destination.read_text(encoding="utf-8")
+    start = text.find(scaffold.INDEX_BEGIN)
+    end = text.find(scaffold.INDEX_END)
+    if start == -1 or end == -1 or end <= start:
+        return
+    block_end = end + len(scaffold.INDEX_END)
+    if operation == "modify":
+        raise AbsorbError(
+            "the generated tables in knowledge/index.md are written by system/scaffold.py; "
+            "edit the area's source files instead"
+        )
+    if operation == "supersede":
+        for old, _new in _parse_replace_blocks(content):
+            pos = text.find(old)
+            if pos != -1 and pos < block_end and pos + len(old) > start:
+                raise AbsorbError(
+                    "the generated tables in knowledge/index.md are written by system/scaffold.py; "
+                    "edit only prose outside the BEGIN/END GENERATED markers"
+                )
 
 
 def preflight_envelope(envelope: dict[str, Any], *, repo_root: Path) -> bool:
@@ -574,15 +604,22 @@ def main(
     paths = [args.file] if args.file else accepted_files(root)
     results: list[dict[str, Any]] = []
     try:
-        for path in paths:
-            results.append(
-                absorb_file(
-                    path,
-                    repo_root=root,
-                    dry_run=args.dry_run,
-                    write_log=not args.no_log,
+        with nullcontext() if args.dry_run else turn.alone(root):
+            for path in paths:
+                results.append(
+                    absorb_file(
+                        path,
+                        repo_root=root,
+                        dry_run=args.dry_run,
+                        write_log=not args.no_log,
+                    )
                 )
-            )
+            if not args.dry_run and any(r.get("changed") is True for r in results):
+                if (root / "knowledge" / "index.md").is_file():
+                    scaffold.refresh_index(root)
+    except turn.NotNow as exc:
+        print(f"writer.py: {exc}", file=stderr)
+        return turn.EXIT
     except (env.EnvelopeError, AbsorbError, OSError, json.JSONDecodeError) as exc:
         print(f"writer.py: {exc}", file=stderr)
         return 2

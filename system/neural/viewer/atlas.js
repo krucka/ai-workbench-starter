@@ -1,6 +1,7 @@
 /* Data-driven 2D Neural Atlas and view-mode controller.
-   Reads either live loopback /api/* endpoints or a static offline window.__NEURAL_BUNDLE__.
-   Works for the workbench itself and for any project that adopts the neural graph structure. */
+   Reads either live loopback /api/* endpoints (with auto-polling and visibility refresh)
+   or a static offline window.__NEURAL_BUNDLE__. Works for the workbench Knowledge & Harvest
+   Graph and for any project that adopts the neural graph structure. */
 (function () {
   'use strict';
 
@@ -14,6 +15,7 @@
   const metaBar = document.getElementById('meta-bar');
   const plate = (key) => (window.NeuralArt ? window.NeuralArt.plate(key) : '');
 
+  const POLL_MS = 60000;
   const state = { target: 'workbench', path: ['map'], mode: 'atlas' };
   let targets = [];
   let snapshot = null;
@@ -21,6 +23,8 @@
   let links = [];
   let totals = {};
   let valid = new Set();
+  let pollTimer = 0;
+  let lastOkAt = '';
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pretty = (s) => String(s || '').replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
@@ -107,7 +111,7 @@
       totals[file] = t;
     }
 
-    valid = new Set(['map', 'model', 'graph', 'evidence', 'index', 'ask', 'plan', 'waits', ...inputs()]);
+    valid = new Set(['map', 'model', 'graph', 'evidence', 'index', 'ask', 'plan', 'waits', 'harvest', ...inputs()]);
     for (const p of next.phases || []) valid.add('phase:' + p.id);
     for (const [file, doc] of Object.entries(data)) {
       for (const k of Object.keys(doc.groups || {})) valid.add(file + '/' + k);
@@ -122,14 +126,80 @@
       '<div class="atlas-info">' + info + '</div></div>';
   }
 
+  function renderHarvestBanner() {
+    const h = snapshot && snapshot.harvest;
+    if (!h) return '';
+    const tr = h.trust || {};
+    const rep = Number(tr.validated_repeatedly || 0);
+    const once = Number(tr.validated_once || 0);
+    const unv = Number(tr.unverified || 0);
+    const fail = Number(tr.failed || 0);
+    const tot = Math.max(1, Number(h.total_lessons || (rep + once + unv + fail)));
+    const bar =
+      '<div class="atlas-trust-bar" aria-label="Lesson trust standing">' +
+        (rep ? '<span class="t-rep" style="width:' + ((rep / tot) * 100).toFixed(1) + '%" title="Validated repeatedly: ' + rep + '"></span>' : '') +
+        (once ? '<span class="t-once" style="width:' + ((once / tot) * 100).toFixed(1) + '%" title="Validated once: ' + once + '"></span>' : '') +
+        (unv ? '<span class="t-unv" style="width:' + ((unv / tot) * 100).toFixed(1) + '%" title="Unverified: ' + unv + '"></span>' : '') +
+        (fail ? '<span class="t-fail" style="width:' + ((fail / tot) * 100).toFixed(1) + '%" title="Failed: ' + fail + '"></span>' : '') +
+      '</div>';
+    const unfiledChip = h.unfiled_checked
+      ? (h.unfiled_count > 0
+          ? '<span class="atlas-pill warn">' + fmt(h.unfiled_count) + ' unfiled on main</span>'
+          : '<span class="atlas-pill ok">0 unfiled on main</span>')
+      : '<span class="atlas-pill">' + esc(h.unfiled_note || 'Unfiled check runs on main') + '</span>';
+    const queueLine =
+      'Policy: <b>' + esc(h.policy || 'bootstrap') + '</b> · ' +
+      fmt(h.pending || 0) + ' pending · ' +
+      fmt(h.needs_review || 0) + ' needs review · ' +
+      fmt(h.absorbed || 0) + ' absorbed';
+    const privLine = h.restricted_areas && h.restricted_areas.length
+      ? ' · <span class="atlas-pill">' + h.restricted_areas.length + ' privacy-restricted area(s)</span>'
+      : '';
+    return (
+      '<section class="atlas-harvest" aria-label="Knowledge and harvest summary">' +
+        '<div class="atlas-harvest-top">' +
+          '<div><strong>' + esc(h.label || 'Knowledge & Harvest Graph') + '</strong>' +
+          '<div class="atlas-small">' + fmt(h.total_lessons || 0) + ' lessons · ' +
+            fmt(rep) + ' validated repeatedly · ' + fmt(once) + ' validated once · ' +
+            fmt(unv) + ' unverified' + (fail ? ' · ' + fmt(fail) + ' failed' : '') + '</div></div>' +
+          '<div class="atlas-harvest-pills">' + unfiledChip + go('harvest', 'Harvest details', 'btn-sm') + '</div>' +
+        '</div>' +
+        bar +
+        '<div class="atlas-small">' + queueLine + privLine + '</div>' +
+      '</section>'
+    );
+  }
+
+  function renderOpenPrsStrip() {
+    const prs = snapshot && snapshot.open_prs;
+    if (!prs || !prs.available) return '';
+    const list = prs.pulls || [];
+    if (!list.length) {
+      return '<div class="atlas-prs"><span class="atlas-small">Open PRs: none targeting this graph</span></div>';
+    }
+    const items = list.map((p) => {
+      const inputsTxt = (p.inputs && p.inputs.length) ? ' (' + p.inputs.map(fileName).join(', ') + ')' : '';
+      return '<span class="atlas-pill' + (p.draft ? '' : ' ok') + '">PR #' + esc(p.number) + (p.draft ? ' draft' : '') + esc(inputsTxt) + '</span>';
+    }).join('');
+    return (
+      '<div class="atlas-prs" aria-label="Open pull requests">' +
+        '<span class="atlas-small">Open PRs (separate from built):</span> ' + items +
+        (prs.partial ? ' <span class="atlas-pill warn">partial list</span>' : '') +
+      '</div>'
+    );
+  }
+
   function viewMap() {
     const pIndex = phaseById('phase-2');
     const pAsk = phaseById('ask');
     const idxFlag = pIndex ? phaseProgress(pIndex) : { label: 'Phase 2 · Local', mode: 'wait' };
-    const askFlag = pAsk ? phaseProgress(pAsk) : { label: 'Hybrid RAG', mode: 'wait' };
+    const askFlag = pAsk
+      ? phaseProgress(pAsk)
+      : (snapshot.target === 'workbench' ? { label: 'Lexical + Graph live', mode: 'part' } : { label: 'Hybrid RAG', mode: 'wait' });
     const caution = snapshot.notice ? '<div class="atlas-notice">' + esc(snapshot.notice) + '</div>' : '';
     const sub = snapshot.subtitle ? '<p class="atlas-sub">' + esc(snapshot.subtitle) + '</p>' : '';
     return caution + sub +
+      renderHarvestBanner() +
       wired(
         'atlas-flow',
         spot('model', 'Source data', 'model', flag(inputCounts(), 'built')) +
@@ -138,11 +208,40 @@
         spot('index', 'Meaning index', 'index', flag(idxFlag.label, idxFlag.mode)) +
         spot('ask', 'Ask', 'ask', flag(askFlag.label, askFlag.mode))
       ) +
+      renderOpenPrsStrip() +
       foot(
         overallMilestone(),
         '<button type="button" class="btn btn-primary" data-mode="3d">3D Network' + chev() + '</button>',
         go('plan', 'Build plan')
       );
+  }
+
+  function viewHarvest() {
+    const h = snapshot && snapshot.harvest;
+    if (!h) return viewMap();
+    const tr = h.trust || {};
+    const unfiledRows = (h.unfiled_commits || []).map((c) =>
+      '<div class="atlas-kind"><span><code>' + esc(c.pull_request) + '</code> (' + esc(c.commit) + ', ' + esc(c.merged) + ')</span>' +
+      '<span class="atlas-tag">' + fmt(c.count) + ' unfiled lesson(s)</span></div>'
+    ).join('');
+    const recentRows = (h.recent_absorptions || []).map((r) =>
+      '<div class="atlas-kind"><span><code>' + esc(r.destination) + '</code> (' + esc(r.operation) + ')</span>' +
+      '<span class="atlas-tag">' + esc(r.at) + '</span></div>'
+    ).join('');
+    return headline('Harvest pipeline & lesson trust', 'Policy: ' + (h.policy || 'bootstrap') + ' · ' + fmt(h.total_lessons || 0) + ' total lessons') +
+      renderHarvestBanner() +
+      '<div class="atlas-small" style="margin:12px 0 4px">Trust breakdown</div>' +
+      '<div class="atlas-kind"><span>Validated repeatedly</span><span class="atlas-tag">' + fmt(tr.validated_repeatedly || 0) + '</span></div>' +
+      '<div class="atlas-kind"><span>Validated once</span><span class="atlas-tag">' + fmt(tr.validated_once || 0) + '</span></div>' +
+      '<div class="atlas-kind"><span>Unverified</span><span class="atlas-tag">' + fmt(tr.unverified || 0) + '</span></div>' +
+      '<div class="atlas-kind"><span>Failed</span><span class="atlas-tag">' + fmt(tr.failed || 0) + '</span></div>' +
+      '<div class="atlas-small" style="margin:12px 0 4px">Unfiled merged lessons on main</div>' +
+      (h.unfiled_checked
+        ? (unfiledRows || '<p class="atlas-small">None: every merged Lesson: trailer on main is accounted for.</p>')
+        : '<p class="atlas-small">' + esc(h.unfiled_note || 'Check out main to audit unfiled merged lessons.') + '</p>') +
+      '<div class="atlas-small" style="margin:12px 0 4px">Recent absorptions</div>' +
+      (recentRows || '<p class="atlas-small">No absorptions recorded in system/absorb/log.jsonl yet.</p>') +
+      foot('Lessons enter knowledge/ only through system/loop.py; marks promote trust from real use.', go('graph', 'Knowledge graph'), go('map', 'Map home'));
   }
 
   function viewGraph() {
@@ -236,14 +335,16 @@
   }
 
   function renderSteps(stepList) {
-    return '<div class="atlas-list">' + stepList.map((s) =>
-      '<div class="atlas-step ' + esc(s.status || 'wait') + '">' +
+    return '<div class="atlas-list">' + stepList.map((s) => {
+      const gateText = s.gated_on && s.gated_on.length ? 'Gated on ' + s.gated_on.join(', ') : null;
+      const badge = gateText || (s.status === 'built' ? 'Built' : s.status === 'part' ? 'Briefed' : s.status === 'next' ? 'Next' : 'Planned');
+      return '<div class="atlas-step ' + esc(s.status || 'wait') + '">' +
         '<span class="atlas-stop" aria-hidden="true"></span>' +
         '<div><strong>' + esc(s.title) + '</strong>' +
         (s.detail ? '<div class="atlas-small">' + esc(s.detail) + '</div>' : '') + '</div>' +
-        flag(s.status === 'built' ? 'Built' : s.status === 'part' ? 'Briefed' : s.status === 'next' ? 'Next' : 'Planned', s.status || 'wait') +
-      '</div>'
-    ).join('') + '</div>';
+        flag(badge, s.status || 'wait') +
+      '</div>';
+    }).join('') + '</div>';
   }
 
   function viewPlan() {
@@ -257,8 +358,9 @@
         go('phase:' + p.id, prog.label) + '</div>';
     }).join('');
     return headline('Build plan', 'Phased execution from git truth to Hybrid Graph RAG') +
+      renderOpenPrsStrip() +
       '<div class="atlas-stage">' + art('plan') + '<div class="atlas-list">' + items + '</div></div>' +
-      foot('A brief marks planning only; a step counts as built once its registered inputs compile or its plan record lands.', go('graph', 'Knowledge graph'));
+      foot('A brief or open PR never marks a step built; steps turn built only when registered inputs compile or land on main.', go('graph', 'Knowledge graph'));
   }
 
   function viewPhase(phaseId) {
@@ -284,10 +386,11 @@
     }
     if (which === 'ask') {
       const p = phaseById('ask');
-      return p ? viewPhase(p.id) : headline('Ask · Hybrid Graph RAG', 'Meaning search + keyword search + graph traversal, answered locally with citations') +
+      if (p) return viewPhase(p.id);
+      return headline('Ask · Glass-Box Hybrid RAG', 'Exact-word search + graph traversal (+ semantic embeddings when configured)') +
         '<div class="atlas-stage">' + art('ask') +
-        '<div><p class="atlas-small">Every statement cites its compiled source. Unanswered questions return "not in the graph" instead of guessing. Domain caution wording is enforced by regression tests.</p></div></div>' +
-        foot('Read-only queries through one door (rule N5).', go('plan', 'Build plan'));
+        '<div><p class="atlas-small">Every statement cites its compiled source. Unanswered questions return "Not in the graph" instead of guessing. In 3D Network, press <code>G</code> or click <b>Ask</b> to watch retrieval channels light up live.</p></div></div>' +
+        foot('Read-only queries through one door (rule N5).', '<button type="button" class="btn btn-primary" data-mode="3d" data-open-ask="1">Open Glass-Box Ask in 3D' + chev() + '</button>', go('plan', 'Build plan'));
     }
     return viewMap();
   }
@@ -337,6 +440,7 @@
         '<span class="atlas-tag">' + esc(snapshot.title) + '</span>';
     }
     if (cur === 'map') view.innerHTML = viewMap();
+    else if (cur === 'harvest') view.innerHTML = viewHarvest();
     else if (cur === 'graph') view.innerHTML = viewGraph();
     else if (cur === 'waits') view.innerHTML = viewWaits();
     else if (cur === 'plan') view.innerHTML = viewPlan();
@@ -350,7 +454,7 @@
     notice.textContent = 'Viewing ' + cur;
   }
 
-  function setMode(nextMode, focusKind) {
+  function setMode(nextMode, focusKind, openAsk) {
     state.mode = nextMode === '3d' ? '3d' : 'atlas';
     document.body.classList.toggle('mode-3d', state.mode === '3d');
     root.hidden = state.mode === '3d';
@@ -363,8 +467,9 @@
     if (window.Neural3D) {
       const expectedTarget = state.target;
       window.Neural3D.setActive(state.mode === '3d').then(() => {
-        if (state.mode === '3d' && state.target === expectedTarget && focusKind) {
-          window.Neural3D.setLevel(2, { focusId: focusKind });
+        if (state.mode === '3d' && state.target === expectedTarget) {
+          if (focusKind) window.Neural3D.setLevel(2, { focusId: focusKind });
+          if (openAsk && typeof window.Neural3D.openAsk === 'function') window.Neural3D.openAsk();
         }
       });
     }
@@ -374,27 +479,71 @@
   // ---- Data loading (offline bundle OR live /api/*) ----
   const staticBundle = window.__NEURAL_BUNDLE__ || null;
 
+  async function fetchJson(url, opts) {
+    const res = await fetch(url, Object.assign({ cache: 'no-store' }, opts || {}));
+    const body = await res.json().catch(() => ({ ok: false, error: 'HTTP ' + res.status }));
+    if (!res.ok) {
+      const err = new Error((body && (body.message || body.error)) || ('HTTP ' + res.status));
+      err.status = res.status;
+      err.payload = body;
+      throw err;
+    }
+    return body;
+  }
+
   async function fetchTargets() {
     if (staticBundle && Array.isArray(staticBundle.targets)) return staticBundle.targets;
-    const res = await fetch('/api/targets', { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const payload = await res.json();
+    const payload = await fetchJson('/api/targets');
     return payload.targets || [];
   }
 
   async function fetchStatus(targetId) {
     if (staticBundle && staticBundle.data && staticBundle.data[targetId]) return staticBundle.data[targetId].status;
-    const res = await fetch('/api/status?target=' + encodeURIComponent(targetId), { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return res.json();
+    return fetchJson('/api/status?target=' + encodeURIComponent(targetId));
   }
 
   async function fetchGraph(targetId) {
     if (staticBundle && staticBundle.data && staticBundle.data[targetId]) return staticBundle.data[targetId].graph;
-    const res = await fetch('/api/graph?target=' + encodeURIComponent(targetId), { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    return res.json();
+    return fetchJson('/api/graph?target=' + encodeURIComponent(targetId));
   }
+
+  const liveServices = {
+    isStatic: () => !!staticBundle,
+    fetchGraph,
+    fetchDiff: (targetId, mode) => staticBundle
+      ? Promise.resolve(null)
+      : fetchJson('/api/diff?target=' + encodeURIComponent(targetId) + '&mode=' + encodeURIComponent(mode || 'latest')),
+    fetchLiveState: (targetId) => staticBundle
+      ? Promise.resolve({ ok: true, available: false })
+      : fetchJson('/api/live/state?target=' + encodeURIComponent(targetId)).catch(() => ({ ok: true, available: false })),
+    fetchLive: (targetId) => staticBundle
+      ? Promise.resolve({ ok: false, active: {} })
+      : fetchJson('/api/live?target=' + encodeURIComponent(targetId)),
+    fetchAskState: (targetId) => staticBundle
+      ? Promise.resolve({ ok: true, available: false })
+      : fetchJson('/api/ask/state?target=' + encodeURIComponent(targetId)).catch(() => ({ ok: true, available: false })),
+    runAsk: (targetId, question, signal) => staticBundle
+      ? Promise.reject(new Error('Ask requires the live loopback server.'))
+      : fetchJson('/api/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target: targetId, question }),
+          signal,
+        }),
+    fetchCandState: (targetId) => staticBundle
+      ? Promise.resolve({ ok: true, any: false, can_decide: false })
+      : fetchJson('/api/candidates/state?target=' + encodeURIComponent(targetId)).catch(() => ({ ok: true, any: false, can_decide: false })),
+    fetchCandidates: (targetId) => staticBundle
+      ? Promise.resolve({ ok: true, candidates: [] })
+      : fetchJson('/api/candidates?target=' + encodeURIComponent(targetId)),
+    decideCandidate: (targetId, candidateId, decision, note) => staticBundle
+      ? Promise.reject(new Error('Decisions require the live loopback server. Nothing was saved.'))
+      : fetchJson('/api/candidates/decision', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target: targetId, candidate_id: candidateId, decision, note }),
+        }),
+  };
 
   function renderTargetSelect() {
     targetSelect.replaceChildren();
@@ -408,11 +557,13 @@
   }
 
   let loadSeq = 0;
-  async function loadTarget(targetId) {
+  async function loadTarget(targetId, quiet) {
     const seq = ++loadSeq;
-    refreshBtn.disabled = true;
-    fresh.removeAttribute('data-warn');
-    fresh.textContent = 'Refreshing…';
+    if (!quiet) {
+      refreshBtn.disabled = true;
+      fresh.removeAttribute('data-warn');
+      fresh.textContent = 'Refreshing…';
+    }
     try {
       const statusDoc = await fetchStatus(targetId);
       if (seq !== loadSeq) return;
@@ -421,27 +572,48 @@
         : null;
       state.target = statusDoc.target || targetId;
       loadSnapshot(statusDoc);
+      lastOkAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       document.title = statusDoc.title + ' · Neural Map';
-      fresh.textContent = (statusDoc.revision || 'local') + (statusDoc.dirty ? ' (uncommitted edits)' : '') + ' · ' + stats();
+      fresh.removeAttribute('data-warn');
+      fresh.textContent = (statusDoc.revision || 'local') +
+        (statusDoc.dirty ? ' (uncommitted edits)' : '') +
+        ' · ' + stats() +
+        (staticBundle ? ' · offline bundle' : ' · ' + lastOkAt);
       metaBar.innerHTML = '<b>' + esc(statusDoc.title) + '</b><span>' + esc(inputCounts()) + '</span><span>Read-only local projection · Git stays the truth</span>';
       if (window.Neural3D) {
         window.Neural3D.setLoader(fetchGraph);
+        if (typeof window.Neural3D.setServices === 'function') window.Neural3D.setServices(liveServices);
         window.Neural3D.setSnapshot(statusDoc, preloadedNet);
       }
-      renderAtlas();
+      if (state.mode === 'atlas') renderAtlas();
     } catch (err) {
       if (seq !== loadSeq) return;
       fresh.setAttribute('data-warn', '1');
-      fresh.textContent = 'Could not load graph (' + (err && err.message ? err.message : 'error') + ')';
+      fresh.textContent = (lastOkAt ? 'Stale (last ok ' + lastOkAt + ') · ' : 'Could not load graph (') +
+        (err && err.message ? err.message : 'error') + (lastOkAt ? '' : ')');
     } finally {
       if (seq === loadSeq) refreshBtn.disabled = false;
     }
   }
 
+  function schedulePoll() {
+    if (staticBundle) return;
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(() => {
+      if (!document.hidden) loadTarget(state.target, true);
+    }, POLL_MS);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!staticBundle && !document.hidden && snapshot) {
+      loadTarget(state.target, true);
+    }
+  });
+
   document.addEventListener('click', (e) => {
     const modeBtn = e.target.closest('[data-mode]');
     if (modeBtn) {
-      setMode(modeBtn.dataset.mode, modeBtn.dataset.focusKind || null);
+      setMode(modeBtn.dataset.mode, modeBtn.dataset.focusKind || null, modeBtn.dataset.openAsk === '1');
       return;
     }
     const nav = e.target.closest('[data-nav]');
@@ -468,10 +640,10 @@
     }
   });
   window.addEventListener('resize', () => { if (state.mode === 'atlas') drawWires(); });
-  refreshBtn.addEventListener('click', () => loadTarget(state.target));
+  refreshBtn.addEventListener('click', () => loadTarget(state.target, false));
   targetSelect.addEventListener('change', () => {
     state.path = ['map'];
-    loadTarget(targetSelect.value);
+    loadTarget(targetSelect.value, false);
   });
 
   window.__neuralAtlas = {
@@ -494,7 +666,8 @@
       if (requested && targets.some((t) => t.id === requested)) state.target = requested;
       else if (targets.length) state.target = targets[0].id;
       renderTargetSelect();
-      await loadTarget(state.target);
+      await loadTarget(state.target, false);
+      schedulePoll();
       if (window.location.hash === '#3d') setMode('3d');
     } catch (err) {
       fresh.setAttribute('data-warn', '1');

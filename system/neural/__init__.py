@@ -1,62 +1,60 @@
-"""Standard-library neural knowledge-graph core for an AI workbench.
+"""Standard-library neural knowledge-graph engine, diff engine, Ask bridge, and loopback server."""
 
-Provides lossless JSON compilation, exact-type round-trip verification
-(``same_json`` / ``diff_json``), unresolved waiting-link tracking, privacy-filtered
-2D atlas and 3D network projections, and a loopback-only viewer server.
-
-Zero external dependencies: Python 3.10+ standard library only.
-"""
-
-from __future__ import annotations
-
+from .diff import latest_diff, pr_diff
 from .engine import (
+    DEFAULT_PALETTE,
+    FLAG_CONTEXT,
+    FLAG_DROPPED,
+    FLAG_SCENE,
     Compiled,
     compile_inputs,
+    input_key,
     project_network,
     prove,
     read_folder,
     read_json,
+    safe_label,
     settle,
     summarize,
     validate_network,
     validate_snapshot,
 )
 from .paths import enclosing, flatten, join, parts, pointer, split, unflatten
-from .rows import CompileError, FileRows, Item, Refused, Rows, Source, exact, sources_of
-from .same import MISSING, canon, diff_json, same_json
-from .workbench import (
-    build_project_target,
-    build_target,
-    build_workbench_target,
-    discover_targets,
-)
+from .rows import CompileError, FileRows, Item, Refused, Rows, Source, sources_of
+from .same import diff_json, same_json
+from .workbench import build_project_target, build_target, build_workbench_target, discover_targets
 
 __all__ = [
     "Compiled",
     "CompileError",
+    "DEFAULT_PALETTE",
+    "FLAG_CONTEXT",
+    "FLAG_DROPPED",
+    "FLAG_SCENE",
     "FileRows",
     "Item",
-    "MISSING",
     "Refused",
     "Rows",
     "Source",
     "build_project_target",
     "build_target",
     "build_workbench_target",
-    "canon",
     "compile_inputs",
     "diff_json",
     "discover_targets",
     "enclosing",
-    "exact",
     "flatten",
+    "input_key",
     "join",
+    "latest_diff",
     "parts",
     "pointer",
+    "pr_diff",
     "project_network",
     "prove",
     "read_folder",
     "read_json",
+    "safe_label",
     "same_json",
     "settle",
     "sources_of",

@@ -13,6 +13,130 @@ anew for every version.)
 - **Files** are the ones `bootstrap/update.py` compares and brings over.
 - **In your workbench** is what is left to do after the files are in.
 
+## 0.4.0 (December 2026)
+
+Project Brain search and real-use lesson trust (`system/ask.py`), conflict-free harvesting, a live
+Knowledge & Harvest Graph with real-time progress and Open-PR awareness, upgraded 3D Network
+visuals and interactive overlays (volumetric ribbons, curved-wire picking, Spatial coordinates,
+read-only 3D Diff, Glass-Box Ask, and opt-in Live Pulse / Candidate Synapses), Don Norman
+human-centered design doctrine, and reproduced Windows/rule-file lessons.
+
+### 0.4.0-1: Project Brain unified search (`system/ask.py`) and graphs-vs-networks decision guide
+
+- **Why:** reading whole knowledge files or grepping hundreds of Markdown work documents wastes
+  context and misses relevant past lessons and decisions. At the same time, it is easy to reach
+  for a graph neural network when exact-fact graphs or full-text search are the right tool.
+- **Who needs it:** everyone who wants fast offline SQLite FTS5 search over curated lessons and
+  project Markdown documents, local query logging, scorecards, and a clear seven-part template for
+  when to use graphs, search, forecasters, or neural networks.
+- **Files:** `system/ask.py`, `system/brain/__init__.py`, `system/brain/search.py`,
+  `system/brain/lessons.py`, `system/brain/records.py`, `system/brain/work.py`,
+  `system/brain/log.py`, `system/brain/said.py`, `system/brain/scorecard.py`,
+  `system/tests/test_brain.py`, `docs/project-brain.md`, `docs/agent-handoff.md`,
+  `docs/getting-started.md`, `AGENTS.md`, `README.md`, `system/README.md`
+- **In your workbench:** start using `python system/ask.py lessons find "<10-25 words>"` and
+  `python system/ask.py work now <project>` at the start of sessions.
+
+### 0.4.0-2: Lessons earn trust from real use (external proof marks)
+
+- **Why:** unchecked lessons pile up as `unverified` and can mislead future sessions. Following a
+  lesson does not prove it; external outcomes (merged PRs, commits on `main`, tests, or the
+  owner's own words) do.
+- **Who needs it:** everyone running the knowledge loop who wants lessons promoted to
+  `validated-once` / `validated-repeatedly` — or flagged `failed` — strictly from verifiable proof.
+- **Files:** `system/reflect/from_marks.py`, `system/tests/test_from_marks.py`,
+  `docs/knowledge-loop.md`, `AGENTS.md`
+- **In your workbench:** record real outcomes with
+  `python system/ask.py lessons mark <id> held|failed --pr <N> --note "<what showed it>"`; the
+  next `system/loop.py` run verifies the proof and promotes or flags the lesson.
+
+### 0.4.0-3: Conflict-free harvesting, unfiled merged-lesson audit, and index guard
+
+- **Why:** parallel agent sessions harvesting at the same time can collide on `knowledge/`,
+  harvesting from a stale `main` creates avoidable merge conflicts, direct edits can corrupt the
+  generated table in `knowledge/index.md`, and merged branches whose harvest was skipped silently
+  leave `Lesson:` trailers unfiled.
+- **Who needs it:** everyone running `system/loop.py`, especially with multiple agents or branches.
+- **Files:** `system/turn.py`, `system/reflect/unfiled.py`, `system/reflect/from_git_commit.py`,
+  `system/loop.py`, `system/absorb/writer.py`, `system/tests/test_turn_and_unfiled.py`,
+  `docs/knowledge-loop.md`, `system/README.md`
+- **In your workbench:** nothing extra required. `loop.py` now takes a lock, refuses stale or
+  dirty harvests with exit code 3 (`--mine` and `--offline` override when intended), and reports
+  any unfiled merged `Lesson:` trailers on `main`.
+
+### 0.4.0-4: Knowledge & Harvest Graph, real-time progress, Open PRs, and dependency-gated roadmap
+
+- **Why:** the built-in `workbench` map only showed knowledge files as coarse buckets, did not
+  refresh automatically while work progressed, and had no view of trust standing, harvest queues,
+  privacy-restricted areas, open pull requests, or step prerequisites.
+- **Who needs it:** anyone using the 2D Atlas and 3D Network viewer to monitor workbench learning
+  or project neural-graph progress live.
+- **Files:** `system/neural/workbench.py`, `system/neural/viewer/atlas.js`,
+  `system/neural/viewer/map.css`, `docs/neural-graph.md`, `system/tests/test_neural.py`
+- **In your workbench:** run `python system/neural_map.py serve` to inspect individual lessons,
+  4-bucket trust bars, PR provenance, harvest queues, optional read-only Open PR numbers, and
+  60-second auto-refresh. Mark sensitive projects with `**Privacy:** restricted` (or list them in
+  `knowledge/privacy.json`) to keep their prose off the map and out of Ask.
+
+### 0.4.0-5: 3D Network visuals (volumetric ribbons, wire picking, rel filter, legend) and Spatial layout
+
+- **Why:** thin 1-pixel WebGL lines make focused pathways hard to see, users could not click a
+  wire directly to inspect or filter relationships, and spatial projects needed a coordinate-based
+  3D layout alongside Force, Galaxy, and Layers.
+- **Who needs it:** anyone using the 3D Network viewer, especially for dense or spatially located
+  project graphs.
+- **Files:** `system/neural/__init__.py`, `system/neural/engine.py`,
+  `system/neural/viewer/network_3d_core.js`, `system/neural/viewer/network_3d.js`,
+  `system/neural/viewer/map.css`, `docs/neural-graph.md`, `system/tests/test_neural.py`
+- **In your workbench:** click any curved wire in 3D to inspect and filter its relationship types,
+  click domains in the collapsible mini legend to solo them, or attach `props={"pos": [x, y, z]}`
+  in project compilers to activate the Spatial layout (`version: 2`, backwards-compatible with `v1`).
+
+### 0.4.0-6: Read-only 3D Diff, Glass-Box Ask bridge, and auto-hidden Live Pulse & Candidate Synapses
+
+- **Why:** reviewers needed a visual way to see what changed in a graph across commits without
+  touching the working tree, an interactive way to watch exact-word and graph retrieval light up
+  live, and clean opt-in hooks for telemetry pulses and proposed candidate links that stay hidden
+  until backing data exists.
+- **Who needs it:** anyone running the live loopback viewer (`python system/neural_map.py serve`).
+- **Files:** `system/neural/diff.py`, `system/neural/ask_bridge.py`, `system/neural/server.py`,
+  `system/neural/__init__.py`, `system/neural/viewer/atlas.js`,
+  `system/neural/viewer/network_3d_core.js`, `system/neural/viewer/network_3d.js`,
+  `system/neural/viewer/map.css`, `docs/neural-graph.md`, `system/README.md`,
+  `system/tests/test_neural.py`
+- **In your workbench:** press `C` in 3D for Diff mode and `G` (or click **Ask**) on the
+  `workbench` graph for live Glass-Box Hybrid RAG. Drop sanitized JSON files into
+  `scratch/neural-live/<target>.json` or `scratch/neural-candidates/<target>.json` only when you
+  want the opt-in Live Pulse (`L`) or Candidate Synapses (`K`) chips to appear.
+
+### 0.4.0-7: Don Norman human-centered design doctrine and Antigravity rule pointer
+
+- **Why:** empirical engineering proves whether a tool is accurate and safe, not whether a person
+  can understand and operate it without fighting clutter, hidden state, or wrapper makeovers.
+- **Who needs it:** everyone building interfaces, dashboards, alerts, runbooks, CLIs, reports, or
+  physical/3D-printed parts with agents.
+- **Files:** `docs/human-centered-design.md`, `.agents/rules/human-centered-design.md`,
+  `AGENTS.md`, `docs/operating-doctrine.md`
+- **In your workbench:** nothing extra required; every agent now follows
+  `docs/human-centered-design.md` alongside `docs/operating-doctrine.md`.
+
+### 0.4.0-8: Windows local-server/path notes and rule-file clause audit
+
+- **Why:** three more real Windows traps (TCP resets when an HTTP server refuses a POST before
+  draining its body, ephemeral port `TIME_WAIT` exhaustion in loopback test suites, and Git Bash
+  rewriting `git sparse-checkout set /dir/`) and silent clause loss when condensing rule files
+  under the 20 KB cap bit real sessions.
+- **Who needs it:** anyone working on Windows or maintaining agent rule files.
+- **Files:** `docs/windows-notes.md`, `docs/rule-files.md`
+- **In your workbench:** nothing beyond the docs.
+
+### 0.4.0-9: Kit documentation and metadata for 0.4.0
+
+- **Why:** updates the starter kit's version number, README, setup guide, and changelog for 0.4.0.
+- **Who needs it:** nobody with an existing workbench.
+- **Files in the kit only:** `BOOTSTRAP.md`, `CHANGES.md`, `README.md`, `VERSION`
+- **In your workbench:** nothing.
+
 ## 0.3.0 (December 2026)
 
 A reusable neural knowledge-graph structure — phased plan, ten checkable rules, lossless

@@ -2,9 +2,10 @@
 
 Two target kinds share the same schema and viewer:
 
-- ``workbench``: projects the repository's own areas (projects, programs, domains),
-  risk classes, decision records, failure entries, knowledge files, and adopted
-  neural projects — works out of the box with zero configuration.
+- ``workbench``: projects the repository's Knowledge & Harvest Graph — areas (projects,
+  programs, domains), risk classes, knowledge files, individual lessons with trust standing
+  and PR provenance, decision records, failure entries, adopted neural projects, harvest
+  pipeline queue counts, and optional read-only Open PR metadata. Works out of the box.
 - ``<project-slug>``: projects any project under ``projects/<slug>/neural/`` using
   its ``manifest.json``, ``plan.md``, ``briefs/``, and registered lossless compilers.
 """
@@ -18,11 +19,16 @@ import math
 import re
 import subprocess
 import sys
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from .. import location, scaffold
+from ..brain import lessons as lesson_store
+from ..curator import classifier
+from ..reflect import unfiled as unfiled_mod
 from .engine import (
     DEFAULT_PALETTE,
     Compiled,
@@ -31,6 +37,7 @@ from .engine import (
     project_network,
     prove,
     read_json,
+    safe_detail_url_template,
     safe_label,
     settle,
     summarize,
@@ -44,7 +51,13 @@ SCOPE_REF_RE = re.compile(r"\b(project|program|domain):([a-z0-9][a-z0-9-]{0,62})
 RISK_ROW_RE = re.compile(r"^\|\s*`([a-z0-9][a-z0-9-]{0,62})`\s*\|\s*([^|]+)\|\s*([^|]+)\|", re.MULTILINE)
 SUPERSEDED_RE = re.compile(r"superseded\s+by\s+`([^`]+\.md)`", re.IGNORECASE)
 FAILURE_HEADING_RE = re.compile(r"^###\s+(.+)$", re.MULTILINE)
+PRIVACY_RESTRICTED_RE = re.compile(r"^\*\*Privacy:\*\*\s*restricted\b", re.IGNORECASE | re.MULTILINE)
 _FENCE_OPEN_RE = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})(.*)$")
+
+TRUST_KEYS = ("validated_repeatedly", "validated_once", "unverified", "failed")
+_PR_CACHE_TTL_S = 60.0
+_PR_CACHE_LOCK = threading.Lock()
+_PR_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
 def _strip_markdown_non_prose(text: str) -> str:
@@ -74,7 +87,6 @@ def _strip_markdown_non_prose(text: str) -> str:
             cur = cur[end + 3 :]
             in_comment = False
 
-        # Detect fenced code blocks before stripping inline comments so `<!--` in fence info is ignored.
         fence_match = _FENCE_OPEN_RE.match(cur)
         if fence_match:
             marker, info = fence_match.group(1), fence_match.group(2)
@@ -99,6 +111,7 @@ def _strip_markdown_non_prose(text: str) -> str:
         out.append("".join(pieces))
     return "\n".join(out)
 
+
 WORKBENCH_DOMAINS: dict[str, dict[str, Any]] = {
     "areas": {
         "label": "Areas",
@@ -115,8 +128,8 @@ WORKBENCH_DOMAINS: dict[str, dict[str, Any]] = {
         "angle": 1.15,
     },
     "knowledge": {
-        "label": "Knowledge base",
-        "description": "Curated markdown files fed by the knowledge loop",
+        "label": "Knowledge & lessons",
+        "description": "Curated knowledge files, individual lessons, trust standing, and PR provenance",
         "color": "#6fd6b4",
         "layer": 2,
         "angle": 2.35,
@@ -155,6 +168,7 @@ WORKBENCH_INPUT_DOMAINS = {
     "areas": "areas",
     "doctrine": "doctrine",
     "knowledge": "knowledge",
+    "lessons": "knowledge",
     "decisions": "records",
     "failures": "records",
     "neural_projects": "neural",
@@ -164,6 +178,7 @@ WORKBENCH_MODULES = {
     "areas": "Areas",
     "doctrine": "Risk classes",
     "knowledge": "Knowledge files",
+    "lessons": "Lessons & PRs",
     "decisions": "Decisions",
     "failures": "Failure logs",
     "neural_projects": "Neural projects",
@@ -176,6 +191,8 @@ WORKBENCH_KINDS = {
     "domain": "Domains",
     "risk_class": "Risk classes",
     "knowledge_file": "Knowledge files",
+    "lesson": "Lessons",
+    "pull_request": "Pull requests",
     "decision": "Decisions",
     "failure": "Failure entries",
     "neural_project": "Neural projects",
@@ -198,7 +215,7 @@ def _git_info(repo_root: Path) -> dict[str, Any]:
             env=env,
         )
         if head.returncode != 0:
-            return {"revision": "local", "dirty": False, "branch": ""}
+            return {"revision": "local", "dirty": False, "branch": "", "remote": ""}
         branch = subprocess.run(
             ["git", "-C", str(repo_root), "branch", "--show-current"],
             capture_output=True,
@@ -215,13 +232,22 @@ def _git_info(repo_root: Path) -> dict[str, Any]:
             timeout=10,
             env=env,
         )
+        remote = subprocess.run(
+            ["git", "-C", str(repo_root), "remote", "get-url", "origin"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=5,
+            env=env,
+        )
         return {
             "revision": head.stdout.strip() or "local",
             "dirty": bool(status.returncode == 0 and status.stdout.strip()),
             "branch": branch.stdout.strip() if branch.returncode == 0 else "",
+            "remote": remote.stdout.strip() if remote.returncode == 0 else "",
         }
     except (OSError, subprocess.SubprocessError):
-        return {"revision": "local", "dirty": False, "branch": ""}
+        return {"revision": "local", "dirty": False, "branch": "", "remote": ""}
 
 
 def _clean_heading(text: str, fallback: str) -> str:
@@ -246,6 +272,44 @@ def _workbench_title(repo_root: Path) -> str:
     return repo_root.name if safe_label(repo_root.name) else "Workbench"
 
 
+def restricted_areas(repo_root: Path) -> set[str]:
+    """Areas whose prose/lessons stay hidden behind a privacy boundary (metadata counts only)."""
+    found: set[str] = set()
+    cfg = repo_root / "knowledge" / "privacy.json"
+    if cfg.is_file():
+        try:
+            data = json.loads(cfg.read_text(encoding="utf-8"))
+            for item in (data.get("restricted_areas") or []) if isinstance(data, dict) else []:
+                if isinstance(item, str) and item.strip():
+                    found.add(item.strip().lower())
+        except (OSError, ValueError):
+            pass
+    projects_dir = repo_root / "projects"
+    if projects_dir.is_dir():
+        for child in projects_dir.iterdir():
+            readme = child / "README.md"
+            if child.is_dir() and readme.is_file():
+                try:
+                    if PRIVACY_RESTRICTED_RE.search(readme.read_text(encoding="utf-8", errors="replace")):
+                        found.add(child.name.lower())
+                except OSError:
+                    pass
+    return found
+
+
+def trust_bucket(checked: str | None) -> str:
+    if not checked:
+        return "unverified"
+    val = str(checked).strip().lower()
+    if val == "failed":
+        return "failed"
+    if val in ("validated-repeatedly", "validated-twice"):
+        return "validated_repeatedly"
+    if val == "validated-once":
+        return "validated_once"
+    return "unverified"
+
+
 def _parse_risk_classes(repo_root: Path) -> list[dict[str, str]]:
     doctrine = repo_root / "docs" / "operating-doctrine.md"
     if not doctrine.is_file():
@@ -264,10 +328,10 @@ def _parse_risk_classes(repo_root: Path) -> list[dict[str, str]]:
 
 def _absorbed_by_dest(repo_root: Path) -> dict[str, int]:
     counts: dict[str, int] = {}
-    log = repo_root / "system" / "absorb" / "log.jsonl"
-    if not log.is_file():
+    log_file = repo_root / "system" / "absorb" / "log.jsonl"
+    if not log_file.is_file():
         return counts
-    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in log_file.read_text(encoding="utf-8", errors="replace").splitlines():
         if not line.strip():
             continue
         try:
@@ -278,6 +342,42 @@ def _absorbed_by_dest(repo_root: Path) -> dict[str, int]:
         if rec.get("changed") is True and isinstance(dest, str):
             counts[dest] = counts.get(dest, 0) + 1
     return counts
+
+
+def _queue_count(repo_root: Path, queue: str) -> int:
+    qdir = repo_root / "system" / "proposed" / queue
+    if not qdir.is_dir():
+        return 0
+    return sum(1 for p in qdir.glob("*.json") if p.is_file())
+
+
+def _recent_absorptions(repo_root: Path, restricted: set[str], limit: int = 8) -> list[dict[str, Any]]:
+    log_file = repo_root / "system" / "absorb" / "log.jsonl"
+    if not log_file.is_file():
+        return []
+    entries: list[dict[str, Any]] = []
+    for line in log_file.read_text(encoding="utf-8", errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if rec.get("changed") is not True:
+            continue
+        dest = str(rec.get("destination") or "")
+        parts = dest.split("/")
+        area = parts[2].lower() if len(parts) >= 3 and parts[1] in ("projects", "programs") else ""
+        if area in restricted:
+            dest = f"knowledge/projects/{area}/<restricted>"
+        entries.append(
+            {
+                "at": str(rec.get("absorbed_at") or "")[:19],
+                "destination": dest,
+                "operation": str(rec.get("operation") or "append"),
+            }
+        )
+    return list(reversed(entries[-limit:]))
 
 
 def _list_neural_project_dirs(repo_root: Path) -> list[tuple[str, Path]]:
@@ -292,13 +392,101 @@ def _list_neural_project_dirs(repo_root: Path) -> list[tuple[str, Path]]:
     return found
 
 
+def open_prs_metadata(
+    repo_root: Path,
+    *,
+    remote: str = "",
+    path_prefix: str = "",
+    registered_inputs: list[str] | None = None,
+    use_cache: bool = True,
+) -> dict[str, Any]:
+    """Read-only, privacy-filtered open PR metadata via ``gh`` (numbers, draft state, matched inputs only).
+
+    Never returns PR titles, bodies, author names, or code. Returns ``available: False``
+    quietly on local-only workbenches, offline machines, or when ``gh`` is absent.
+    """
+    if not remote or "github.com" not in remote.lower():
+        return {"available": False, "pulls": [], "partial": False}
+
+    cache_key = f"{repo_root.resolve()}|{path_prefix}|{','.join(sorted(registered_inputs or ()))}"
+    now = time.monotonic()
+    if use_cache:
+        with _PR_CACHE_LOCK:
+            cached = _PR_CACHE.get(cache_key)
+            if cached and (now - cached[0]) < _PR_CACHE_TTL_S:
+                return cached[1]
+
+    cmd = ["gh", "pr", "list", "--state", "open", "--limit", "50", "--json", "number,isDraft,files"]
+    try:
+        done = subprocess.run(
+            cmd,
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=8,
+            check=True,
+            env={**location.git_environment(), "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1"},
+        )
+        raw = json.loads(done.stdout)
+        if not isinstance(raw, list):
+            raise ValueError("unexpected gh output")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {"available": False, "pulls": [], "partial": False}
+
+    pulls_out: list[dict[str, Any]] = []
+    partial = len(raw) >= 50
+    reg_list = list(registered_inputs or ())
+    for pr in raw:
+        if not isinstance(pr, dict) or not isinstance(pr.get("number"), int):
+            continue
+        files = [str(f.get("path") or "") for f in (pr.get("files") or []) if isinstance(f, dict)]
+        if len(files) >= 100:
+            partial = True
+        matched_inputs: list[str] = []
+        if path_prefix:
+            relevant = [p for p in files if p.startswith(path_prefix)]
+            if not relevant:
+                continue
+            for inp in reg_list:
+                if any(p.endswith("/" + inp) or p == path_prefix + inp or f"/{inp}/" in p for p in relevant):
+                    matched_inputs.append(input_key(inp))
+        else:
+            for p in files:
+                if p.startswith("knowledge/"):
+                    matched_inputs.append("lessons")
+                    matched_inputs.append("knowledge")
+                elif p.startswith("projects/") or p.startswith("programs/"):
+                    matched_inputs.append("areas")
+                    if "/decisions/" in p:
+                        matched_inputs.append("decisions")
+                    if p.endswith("/failures.md"):
+                        matched_inputs.append("failures")
+                elif p == "docs/operating-doctrine.md":
+                    matched_inputs.append("doctrine")
+            if not matched_inputs:
+                continue
+        pulls_out.append(
+            {
+                "number": int(pr["number"]),
+                "draft": bool(pr.get("isDraft")),
+                "inputs": sorted(set(matched_inputs)),
+            }
+        )
+    result = {"available": True, "pulls": pulls_out, "partial": partial}
+    if use_cache:
+        with _PR_CACHE_LOCK:
+            _PR_CACHE[cache_key] = (now, result)
+    return result
+
+
 def discover_targets(repo_root: Path) -> list[dict[str, Any]]:
     """Return the built-in ``workbench`` target plus every project with ``projects/<slug>/neural/``."""
     root = Path(repo_root).resolve()
     targets: list[dict[str, Any]] = [
         {
             "id": "workbench",
-            "title": f"{_workbench_title(root)} · Workbench",
+            "title": f"{_workbench_title(root)} · Knowledge & Harvest Graph",
             "kind": "workbench",
             "path": ".",
         }
@@ -325,8 +513,6 @@ def discover_targets(repo_root: Path) -> list[dict[str, Any]]:
 
 
 class _MemoryCompiler:
-    """Internal lossless pass-through compiler for derived repository metadata."""
-
     @staticmethod
     def compile(doc: Any, out: Rows) -> None:
         raise NotImplementedError
@@ -341,14 +527,15 @@ def _virtual_compiled(name: str, rows: Rows, doc: Any) -> Compiled:
     return Compiled(name, _MemoryCompiler, doc, hashlib.sha256(raw).hexdigest(), len(raw), rows)
 
 
-def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Compile the workbench's own areas, doctrine, knowledge, decisions, failures, and neural projects."""
+def _compile_workbench_rows(repo_root: Path) -> tuple[list[Compiled], dict[str, Any]]:
+    """Compile the workbench's Knowledge & Harvest Graph into lossless in-memory rows."""
     root = Path(repo_root).resolve()
-    git = _git_info(root)
     areas = scaffold.list_areas(root)
     risk_classes = _parse_risk_classes(root)
     absorbed = _absorbed_by_dest(root)
     neural_dirs = _list_neural_project_dirs(root)
+    restricted = restricted_areas(root)
+    all_lessons = lesson_store.load(root)
 
     compiled: list[Compiled] = []
 
@@ -359,10 +546,13 @@ def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, A
         kind = area["kind"]
         name = area["name"]
         item_id = f"areas.json/{kind}s/{name}"
-        label = _clean_heading(area.get("title") or name, name)
+        is_priv = kind == "project" and name.lower() in restricted
+        label = name if is_priv else _clean_heading(area.get("title") or name, name)
         r_areas.item(item_id, kind, f"/{kind}s/{idx}", parent="areas.json", name=label)
         r_areas.claim(item_id, "name", name)
         r_areas.claim(item_id, "lessons", int(area.get("lessons", 0)))
+        if is_priv:
+            r_areas.claim(item_id, "privacy_restricted", True)
         r_areas.handle("area", f"{kind}:{name}", item_id)
         if kind == "project":
             r_areas.handle("project", name, item_id)
@@ -403,30 +593,72 @@ def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, A
                 area_slug = md.stem if area_kind == "domain" else rel_from_base.parts[0]
                 if not scaffold.NAME_RE.fullmatch(area_slug):
                     continue
+                is_priv = area_kind == "project" and area_slug.lower() in restricted
                 item_id = f"knowledge.json/files/{rel_repo}"
-                title = f"{area_slug} · {md.stem}" if area_kind != "domain" else md.stem
+                title = f"{area_slug} (restricted)" if is_priv else (f"{area_slug} · {md.stem}" if area_kind != "domain" else md.stem)
                 r_know.item(item_id, "knowledge_file", f"/files/{k_idx}", parent="knowledge.json", name=_clean_heading(title, f"Knowledge {k_idx + 1}"))
                 r_know.claim(item_id, "path", rel_repo)
                 r_know.claim(item_id, "absorbed_lessons", absorbed.get(rel_repo, 0))
+                r_know.handle("knowledge_file", rel_repo, item_id)
                 r_know.wait(item_id, "documents", "area", f"{area_kind}:{area_slug}", attr="path")
-                text = _strip_markdown_non_prose(md.read_text(encoding="utf-8", errors="replace"))
-                seen_refs: set[str] = set()
-                for ref_kind, ref_slug in SCOPE_REF_RE.findall(text):
-                    ref_scope = f"{ref_kind}:{ref_slug}"
-                    if ref_scope == f"{area_kind}:{area_slug}" or ref_scope in seen_refs:
-                        continue
-                    seen_refs.add(ref_scope)
-                    r_know.wait(item_id, "references", "area", ref_scope)
+                if not is_priv:
+                    text = _strip_markdown_non_prose(md.read_text(encoding="utf-8", errors="replace"))
+                    seen_refs: set[str] = set()
+                    for ref_kind, ref_slug in SCOPE_REF_RE.findall(text):
+                        ref_scope = f"{ref_kind}:{ref_slug}"
+                        if ref_scope == f"{area_kind}:{area_slug}" or ref_scope in seen_refs:
+                            continue
+                        seen_refs.add(ref_scope)
+                        r_know.wait(item_id, "references", "area", ref_scope)
                 k_idx += 1
     compiled.append(_virtual_compiled("knowledge.json", r_know, {"files": k_idx}))
 
-    # 4. Decision records
+    # 4. Individual lessons, trust standing, and PR provenance
+    r_les = Rows("lessons.json")
+    r_les.item("lessons.json", "file", "", name="Lessons & PRs")
+    trust_counts = {k: 0 for k in TRUST_KEYS}
+    seen_prs: dict[str, str] = {}
+    visible_lessons = 0
+    for idx, lesson in enumerate(all_lessons):
+        bucket = trust_bucket(lesson.checked)
+        trust_counts[bucket] += 1
+        scope_kind, _, scope_slug = lesson.scope.partition(":")
+        if scope_kind == "project" and scope_slug.lower() in restricted:
+            continue
+        item_id = f"lessons.json/lessons/{lesson.id}"
+        tag = f" · {lesson.checked}" if lesson.checked else ""
+        label = _clean_heading(f"{lesson.title}{tag}", f"Lesson {lesson.id[:8]}")
+        r_les.item(item_id, "lesson", f"/lessons/{idx}", parent="lessons.json", name=label)
+        r_les.claim(item_id, "id", lesson.id)
+        r_les.claim(item_id, "scope", lesson.scope)
+        r_les.claim(item_id, "kind", lesson.kind)
+        r_les.claim(item_id, "trust", bucket)
+        if lesson.filed:
+            r_les.claim(item_id, "filed", lesson.filed)
+        r_les.handle("lesson", lesson.id, item_id)
+        r_les.wait(item_id, "in_area", "area", lesson.scope, attr="scope")
+        r_les.wait(item_id, "in_file", "knowledge_file", lesson.path)
+        if lesson.pr:
+            pr_id = seen_prs.get(lesson.pr)
+            if pr_id is None:
+                pr_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", lesson.pr).strip("_") or f"pr_{len(seen_prs)}"
+                pr_id = f"lessons.json/prs/{pr_slug}"
+                r_les.item(pr_id, "pull_request", f"/prs/{len(seen_prs)}", parent="lessons.json", name=f"PR {lesson.pr}")
+                r_les.claim(pr_id, "ref", lesson.pr)
+                seen_prs[lesson.pr] = pr_id
+            r_les.link(item_id, "taught_in", pr_id)
+        visible_lessons += 1
+    compiled.append(_virtual_compiled("lessons.json", r_les, {"lessons": visible_lessons, "prs": len(seen_prs)}))
+
+    # 5. Decision records
     r_dec = Rows("decisions.json")
     r_dec.item("decisions.json", "file", "", name="Decisions")
     d_idx = 0
     projects_root = root / "projects"
     if projects_root.is_dir():
         for proj_dir in sorted(p for p in projects_root.iterdir() if p.is_dir()):
+            if proj_dir.name.lower() in restricted:
+                continue
             dec_dir = proj_dir / "decisions"
             if not dec_dir.is_dir():
                 continue
@@ -448,13 +680,15 @@ def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, A
                 d_idx += 1
     compiled.append(_virtual_compiled("decisions.json", r_dec, {"decisions": d_idx}))
 
-    # 5. Failure log entries
+    # 6. Failure log entries
     r_fail = Rows("failures.json")
     r_fail.item("failures.json", "file", "", name="Failure logs")
     f_idx = 0
     failure_sources: list[tuple[str, str, Path]] = []
     if projects_root.is_dir():
         for proj_dir in sorted(p for p in projects_root.iterdir() if p.is_dir()):
+            if proj_dir.name.lower() in restricted:
+                continue
             fp = proj_dir / "failures.md"
             if fp.is_file():
                 failure_sources.append(("project", proj_dir.name, fp))
@@ -463,6 +697,8 @@ def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, A
             base = knowledge_root / folder
             if base.is_dir():
                 for child in sorted(p for p in base.iterdir() if p.is_dir()):
+                    if area_kind == "project" and child.name.lower() in restricted:
+                        continue
                     fp = child / "failures.md"
                     if fp.is_file():
                         failure_sources.append((area_kind, child.name, fp))
@@ -471,7 +707,7 @@ def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, A
         for match in FAILURE_HEADING_RE.finditer(text):
             heading = match.group(1).strip()
             if "<" in heading and ">" in heading:
-                continue  # skip template placeholder headings
+                continue
             item_id = f"failures.json/{area_kind}/{slug}/{f_idx}"
             r_fail.item(item_id, "failure", f"/failures/{f_idx}", parent="failures.json", name=_clean_heading(heading, f"Failure {f_idx + 1}"))
             r_fail.claim(item_id, "scope", f"{area_kind}:{slug}")
@@ -479,7 +715,7 @@ def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, A
             f_idx += 1
     compiled.append(_virtual_compiled("failures.json", r_fail, {"failures": f_idx}))
 
-    # 6. Neural projects
+    # 7. Neural projects
     r_np = Rows("neural_projects.json")
     r_np.item("neural_projects.json", "file", "", name="Neural projects")
     for idx, (slug, neural_dir) in enumerate(neural_dirs):
@@ -499,18 +735,72 @@ def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, A
     compiled.append(_virtual_compiled("neural_projects.json", r_np, {"neural_projects": len(neural_dirs)}))
 
     settle(compiled)
+    meta = {
+        "areas": areas,
+        "risk_classes": risk_classes,
+        "knowledge_files": k_idx,
+        "neural_dirs": neural_dirs,
+        "restricted": sorted(restricted),
+        "total_lessons": len(all_lessons),
+        "trust": trust_counts,
+    }
+    return compiled, meta
 
+
+def build_workbench_target(
+    repo_root: Path,
+    *,
+    include_open_prs: bool = True,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Compile the workbench's Knowledge & Harvest Graph into 2D/3D payloads."""
+    root = Path(repo_root).resolve()
+    git = _git_info(root)
+    compiled, meta = _compile_workbench_rows(root)
     graph_summary = summarize(compiled)
-    total_lessons = sum(int(a.get("lessons", 0)) for a in areas)
+
+    areas = meta["areas"]
+    risk_classes = meta["risk_classes"]
+    k_idx = meta["knowledge_files"]
+    neural_dirs = meta["neural_dirs"]
+    total_lessons = meta["total_lessons"]
+    trust_counts = meta["trust"]
+    restricted = set(meta["restricted"])
+
+    unfiled_info = unfiled_mod.find(root)
+    unfiled_checked = "commits" in unfiled_info
+    unfiled_commits = [
+        {"pull_request": c["pull_request"], "commit": c["commit"], "merged": c["merged"], "count": len(c["lessons"])}
+        for c in (unfiled_info.get("commits") or [])
+    ]
+    unfiled_count = sum(c["count"] for c in unfiled_commits)
+
+    harvest = {
+        "label": "Knowledge & Harvest Graph",
+        "policy": classifier.rubric_policy(root) or "bootstrap",
+        "pending": _queue_count(root, "pending"),
+        "needs_review": _queue_count(root, "needs-review"),
+        "accepted": _queue_count(root, "accepted"),
+        "absorbed": _queue_count(root, "absorbed"),
+        "total_lessons": total_lessons,
+        "trust": trust_counts,
+        "unfiled_checked": unfiled_checked,
+        "unfiled_note": unfiled_info.get("skipped") or unfiled_info.get("problem"),
+        "unfiled_count": unfiled_count,
+        "unfiled_commits": unfiled_commits[:20],
+        "recent_absorptions": _recent_absorptions(root, restricted),
+        "restricted_areas": meta["restricted"],
+    }
+
     has_areas = len(areas) > 0
     has_doctrine = len(risk_classes) > 0
+    has_validated = (trust_counts["validated_once"] + trust_counts["validated_repeatedly"]) > 0
     has_neural_projects = len(neural_dirs) > 0
 
     phases = [
         {
             "id": "workbench-core",
-            "title": "Workbench structure",
-            "summary": "Core areas, operating doctrine, and curated knowledge base.",
+            "title": "Workbench structure & knowledge loop",
+            "summary": "Core areas, operating doctrine, full-text Ask search, and trust-verified knowledge.",
             "steps": [
                 {
                     "id": "areas",
@@ -526,16 +816,25 @@ def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, A
                 },
                 {
                     "id": "knowledge",
-                    "title": "Knowledge loop active",
-                    "detail": f"{total_lessons} absorbed lessons across {k_idx} files",
+                    "title": "Lessons harvested & searchable",
+                    "detail": f"{total_lessons} lesson(s) across {k_idx} files (ask.py FTS5 active)",
                     "status": "built" if total_lessons > 0 else "part",
+                },
+                {
+                    "id": "trust",
+                    "title": "Lessons verified by real use",
+                    "detail": (
+                        f"{trust_counts['validated_repeatedly']} repeatedly · "
+                        f"{trust_counts['validated_once']} once · {trust_counts['unverified']} unverified"
+                    ),
+                    "status": "built" if has_validated else ("next" if total_lessons > 0 else "wait"),
                 },
             ],
         },
         {
             "id": "project-graphs",
             "title": "Project neural graphs",
-            "summary": "Apply the phased knowledge graph, meaning index, and Ask box to any data-rich project.",
+            "summary": "Apply the phased knowledge graph, meaning index, and Hybrid RAG to data-rich projects.",
             "steps": [
                 {
                     "id": "scaffold",
@@ -556,20 +855,26 @@ def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, A
                 {
                     "id": "ask",
                     "title": "Ask box / Hybrid Graph RAG",
-                    "detail": "Cited read-only Q&A over graph links, keywords, and embeddings",
-                    "status": "wait",
+                    "detail": "Glass-Box lexical + graph retrieval active for workbench; project RAG gated on Phase 2",
+                    "status": "part" if total_lessons > 0 else "wait",
                 },
             ],
         },
     ]
+
+    open_prs = (
+        open_prs_metadata(root, remote=git["remote"])
+        if include_open_prs
+        else {"available": False, "pulls": [], "partial": False}
+    )
 
     wb_title = _workbench_title(root)
     snapshot: dict[str, Any] = {
         "version": 1,
         "target": "workbench",
         "kind": "workbench",
-        "title": f"{wb_title} · Workbench",
-        "subtitle": "Live knowledge graph of this workbench's areas, doctrine, records, and neural projects.",
+        "title": f"{wb_title} · Knowledge & Harvest Graph",
+        "subtitle": "Live Knowledge & Harvest Graph of areas, doctrine, individual lessons, trust standing, records, and neural projects.",
         "generated_at": _utc_now(),
         "revision": git["revision"],
         "dirty": git["dirty"],
@@ -591,6 +896,8 @@ def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, A
         "notice": None,
         "graph": graph_summary,
         "phases": phases,
+        "harvest": harvest,
+        "open_prs": open_prs,
     }
 
     named_kinds = {
@@ -599,6 +906,8 @@ def build_workbench_target(repo_root: Path) -> tuple[dict[str, Any], dict[str, A
         ("areas.json", "domain"),
         ("doctrine.json", "risk_class"),
         ("knowledge.json", "knowledge_file"),
+        ("lessons.json", "lesson"),
+        ("lessons.json", "pull_request"),
         ("decisions.json", "decision"),
         ("failures.json", "failure"),
         ("neural_projects.json", "neural_project"),
@@ -642,7 +951,6 @@ def _normalize_domains(raw_domains: Any, input_keys: list[str], input_domains: d
                 "layer": layer,
                 "angle": float(angle),
             }
-    # Ensure every referenced domain, waiting, and other exist.
     used_domains = set(input_domains.values())
     for dom_id in sorted(used_domains):
         if dom_id not in domains:
@@ -679,7 +987,6 @@ def _load_project_compilers(compilers_dir: Path) -> tuple[dict[str, Any], dict[s
         raise CompileError(f"missing compiler registry {init_file}")
     tag = hashlib.sha256(str(compilers_dir.resolve()).encode("utf-8")).hexdigest()[:12]
     pkg_name = f"_workbench_neural_compilers_{tag}"
-    # Clear any cached submodules from a prior in-process load of this path.
     for mod_name in [k for k in sys.modules if k == pkg_name or k.startswith(pkg_name + ".")]:
         sys.modules.pop(mod_name, None)
     spec = importlib.util.spec_from_file_location(
@@ -735,6 +1042,20 @@ def _evaluate_phases(
 ) -> list[dict[str, Any]]:
     if not isinstance(raw_phases, list):
         raise CompileError("manifest.phases must be a list")
+    # Pass 1: determine which step IDs are already built so dependency gates evaluate accurately.
+    built_step_ids: set[str] = set()
+    for phase in raw_phases:
+        if not isinstance(phase, dict):
+            continue
+        for step in phase.get("steps") or []:
+            if not isinstance(step, dict) or not step.get("id"):
+                continue
+            step_id = str(step["id"])
+            req_files = [input_key(f) for f in (step.get("files") or [])]
+            is_built = all(f in compiled_keys for f in req_files) if req_files else (step_id.lower() in built_chunks)
+            if is_built:
+                built_step_ids.add(step_id.lower())
+
     out: list[dict[str, Any]] = []
     marked_next = False
     for phase in raw_phases:
@@ -747,13 +1068,14 @@ def _evaluate_phases(
             step_id = str(step["id"])
             req_files = [input_key(f) for f in (step.get("files") or [])]
             brief_name = step.get("brief")
-            if req_files:
-                is_built = all(f in compiled_keys for f in req_files)
-            else:
-                is_built = step_id.lower() in built_chunks
+            depends = [str(d) for d in (step.get("depends_on") or [])]
+            unmet_deps = [d for d in depends if d.lower() not in built_step_ids]
+            is_built = step_id.lower() in built_step_ids
             is_briefed = bool(brief_name and brief_name in briefs)
             if is_built:
                 status = "built"
+            elif unmet_deps:
+                status = "wait"
             elif is_briefed:
                 status = "part"
             elif not marked_next:
@@ -761,16 +1083,19 @@ def _evaluate_phases(
                 marked_next = True
             else:
                 status = "wait"
-            steps_out.append(
-                {
-                    "id": step_id,
-                    "title": str(step["title"]),
-                    "detail": str(step.get("detail") or ""),
-                    "status": status,
-                    "brief": str(brief_name) if brief_name else None,
-                    "files": req_files,
-                }
-            )
+            entry: dict[str, Any] = {
+                "id": step_id,
+                "title": str(step["title"]),
+                "detail": str(step.get("detail") or ""),
+                "status": status,
+                "brief": str(brief_name) if brief_name else None,
+                "files": req_files,
+            }
+            if depends:
+                entry["depends_on"] = depends
+            if unmet_deps and not is_built:
+                entry["gated_on"] = unmet_deps
+            steps_out.append(entry)
         out.append(
             {
                 "id": str(phase["id"]),
@@ -782,7 +1107,12 @@ def _evaluate_phases(
     return out
 
 
-def build_project_target(repo_root: Path, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
+def build_project_target(
+    repo_root: Path,
+    slug: str,
+    *,
+    include_open_prs: bool = True,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Compile, prove, and project ``projects/<slug>/neural/`` into 2D/3D payloads."""
     scaffold.validate_name(slug)
     root = Path(repo_root).resolve()
@@ -840,10 +1170,29 @@ def build_project_target(repo_root: Path, slug: str) -> tuple[dict[str, Any], di
         else:
             raise CompileError(f"{manifest_path}: named_kinds entries must be [input, kind] pairs, got {pair!r}")
 
+    scene_kinds: set[tuple[str, str]] = set()
+    for pair in manifest.get("scene_kinds") or []:
+        if isinstance(pair, list) and len(pair) == 2 and all(isinstance(p, str) for p in pair):
+            scene_kinds.add((pair[0], pair[1]))
+        else:
+            raise CompileError(f"{manifest_path}: scene_kinds entries must be [input, kind] pairs, got {pair!r}")
+
+    detail_url_template = safe_detail_url_template(manifest.get("detail_url_template"))
+
     built_chunks = _parse_plan_built(neural_dir / "plan.md")
     briefs = _list_briefs(neural_dir / "briefs")
     phases = _evaluate_phases(manifest.get("phases") or [], set(all_keys), built_chunks, briefs)
     git = _git_info(root)
+    open_prs = (
+        open_prs_metadata(
+            root,
+            remote=git["remote"],
+            path_prefix=f"projects/{slug}/",
+            registered_inputs=list(registry.keys()),
+        )
+        if include_open_prs
+        else {"available": False, "pulls": [], "partial": False}
+    )
 
     title = str(manifest.get("title") or slug.replace("-", " ").capitalize())
     subtitle = str(manifest.get("subtitle") or "")
@@ -868,12 +1217,15 @@ def build_project_target(repo_root: Path, slug: str) -> tuple[dict[str, Any], di
         "notice": notice,
         "graph": graph_summary,
         "phases": phases,
+        "open_prs": open_prs,
     }
 
     network = project_network(
         compiled,
         named_kinds=named_kinds,
         context_kinds=context_kinds,
+        scene_kinds=scene_kinds,
+        detail_url_template=detail_url_template,
         notice=notice,
         domains=domains,
         input_domains=input_domains,
@@ -886,10 +1238,15 @@ def build_project_target(repo_root: Path, slug: str) -> tuple[dict[str, Any], di
     return snapshot, network
 
 
-def build_target(repo_root: Path, target: str) -> tuple[dict[str, Any], dict[str, Any]]:
+def build_target(
+    repo_root: Path,
+    target: str,
+    *,
+    include_open_prs: bool = True,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     if target == "workbench":
-        return build_workbench_target(repo_root)
-    return build_project_target(repo_root, target)
+        return build_workbench_target(repo_root, include_open_prs=include_open_prs)
+    return build_project_target(repo_root, target, include_open_prs=include_open_prs)
 
 
 def _assert_valid(snapshot: dict[str, Any], network: dict[str, Any]) -> None:

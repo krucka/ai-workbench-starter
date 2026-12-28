@@ -12,8 +12,9 @@ be applied to any project.
 
 ## Quick start
 
-Explore your workbench's own areas, doctrine, decisions, failure logs, knowledge files, and
-adopted neural projects right now (zero extra installs):
+Explore your workbench's own **Knowledge & Harvest Graph** (areas, doctrine, individual lessons
+with 4-bucket trust standing and PR provenance, decisions, failure logs, harvest queue counts,
+unfiled-lesson audit, and adopted neural projects) right now with zero extra installs:
 
 ```text
 python system/neural_map.py check
@@ -21,9 +22,12 @@ python system/neural_map.py serve --port 8765
 ```
 
 Open the printed `http://127.0.0.1:8765/` address in a browser. Switch between **Atlas** (2D
-architecture flow, domain drill-downs, and build plan) and **3D Network** (3-level semantic zoom:
-Sources → Kinds → Items, Detailed view, Auto-zoom, Force/Galaxy/Layers layouts, search, filters,
-shortest-path tracing, and `? Help`).
+architecture flow, live harvest & trust banner, optional read-only Open PRs strip, domain
+drill-downs, and dependency-gated build plan; auto-refreshes every 60 s and on tab return) and
+**3D Network** (3-level semantic zoom: Sources → Kinds → Items, Detailed view, Auto-zoom,
+Force/Galaxy/Layers/Spatial layouts, volumetric glowing ribbons, direct curved-wire picking and
+relationship filtering, collapsible click-to-solo mini domain legend, "What changed?" Diff mode,
+Glass-Box Ask drawer, shortest-path tracing, and `? Help`).
 
 To export a self-contained offline copy (opens directly from disk with no running server):
 
@@ -39,6 +43,14 @@ python system/scaffold.py neural <project>
 python system/neural_map.py check --target <project>
 ```
 
+### Privacy-restricted areas in the workbench graph
+
+If a project holds sensitive personal or confidential notes that should never appear as titles or
+citations on the workbench map or in Glass-Box Ask, mark it restricted either by adding
+`**Privacy:** restricted` to `projects/<name>/README.md` or listing its slug under
+`"restricted_areas"` in `knowledge/privacy.json`. Total lesson counts remain accurate while that
+area's lesson text, decisions, and failure entries stay hidden from the map and Ask queries.
+
 ## The six layers
 
 | Layer | What it is | What the owner gets |
@@ -50,13 +62,58 @@ python system/neural_map.py check --target <project>
 | **Domain overlays** (Later) | Project-specific views (spatial placement, timelines, captured comparisons) built on top of the graph | Visual comparison between authoritative specs and observed evidence |
 | **Candidate proposals** (Later) | Links or findings proposed by models, each carrying its evidence | An owner-gated yes/no queue; approved items enter git through the normal workflow |
 
-### Knowledge graph vs. graph neural network
+### Knowledge graph vs. search vs. graph neural network
 
-A **knowledge graph** links structured facts so exact questions and traversals are deterministic.
-**Hybrid Graph RAG** combines vector similarity, keyword matching, and graph hops to retrieve
-grounded evidence. A **graph neural network (GNN)** is a learned model trained to predict unknown
-values over a graph; adopt one only as a separate later phase when you have a clear prediction
-target and enough measured examples to benchmark it.
+A **knowledge graph** links structured facts so exact questions, counts, and traversals are
+deterministic. **Full-text search (`system/ask.py`) and Hybrid Graph RAG** combine keyword
+matching, graph hops, and optional local embeddings to retrieve grounded evidence with citations.
+A **graph neural network (GNN)** is a learned model trained to predict unknown values over a
+large measured graph; never label a knowledge graph a GNN, and adopt a GNN only when you have a
+clear prediction target and enough measured examples to beat simpler baselines. See
+`docs/project-brain.md` for the full seven-part template and "which tool does which job" decision
+guide.
+
+## Interactive 3D Network features and auto-hidden overlays
+
+The viewer (`system/neural/viewer/`) keeps the default canvas calm and reveals optional overlay
+chips only when their backing data exists (following `docs/human-centered-design.md`):
+
+- **Volumetric ribbons & direct wire interaction:** focused pathways, shortest paths, diff
+  additions, and Ask graph hops render as glowing camera-facing WebGL ribbons (with Canvas2D
+  fallback and static glow under `prefers-reduced-motion`). Hover or click any curved wire to open
+  the Edge Inspector and filter by relationship type, or click the collapsible mini domain legend
+  to solo a domain (`Shift+click` to multi-toggle).
+- **Real-time progress & open-PR roadmap:** the 2D Atlas polls `/api/status` every 60 seconds and
+  refreshes on tab return (`visibilitychange`), showing a stale warning if a refresh fails. When
+  the workbench sits on GitHub and `gh` is available, read-only open PR numbers, draft flags, and
+  matched graph inputs appear in a separate strip (never PR titles, bodies, or authors, and never
+  marking a roadmap step built). Manifest steps can declare `"depends_on": ["<step-id>"]` so
+  downstream work stays gated until prerequisites are built.
+- **"What changed?" 3D Diff Mode (`C`):** `system/neural/diff.py` compares verified local `HEAD`
+  against its most recent input-changing ancestor in temporary directories using `git archive` —
+  never touching the working tree or executing historical compiler code. Additions glow emerald
+  and changes glow amber across Levels 1–3; allowlisted open PRs support a safe `input-only` diff.
+- **Spatial layout (`version: 2` `pos`):** compilers can attach local `[x, y, z]` coordinates via
+  `Rows.item(..., props={"pos": [x, y, z]})` (rounded to 0.5 units). The **Spatial** layout places
+  located items on a compass-ringed ground plane (`N/E/S/W`) and floats abstract layers above
+  their connected anchors; graphs without `pos` (`version: 1`) degrade cleanly to schematic strata.
+  Caution-flagged items (`context_kinds`) carry a dashed amber halo and verbatim notice.
+- **Safe deep-link hook:** project manifests may set `"detail_url_template"` (relative or loopback
+  URL containing `{key}`) and `"scene_kinds"` (`FLAG_SCENE = 4`) to show an `Open in app` button
+  in the node inspector.
+- **Glass-Box Ask (`G`):** active out of the box for `workbench` (`system/neural/ask_bridge.py`
+  combining FTS5 exact-word search + 2-hop graph traversal + grounded citations + explicit
+  `"Not in the graph"` refusals). Graph hops highlight in gold, exact-word seeds in sky blue, and
+  semantic vector hits (when configured) as floating violet evidence orbs. State is strictly
+  transient (never persisted to `localStorage`).
+- **Opt-in Live Pulse (`L`, hidden by default):** appears only when
+  `scratch/neural-live/<target>.json` provides sanitized 16-hex active-node telemetry; strictly
+  off until toggled on, and stops polling when toggled off or hidden.
+- **Candidate Synapses (`K`, hidden by default):** appears only when
+  `projects/<slug>/neural/candidates.json` or `scratch/neural-candidates/<target>.json` holds
+  proposed links. Renders dashed candidate arcs; owner accept/reject clicks write only to
+  gitignored `scratch/neural-decisions/<target>.jsonl`, and caution-flagged proposals are locked
+  read-only (HTTP 403).
 
 ## The ten rules (N1–N10)
 

@@ -23,7 +23,7 @@ from .rows import CompileError, FileRows, Refused, Rows
 from .same import diff_json, same_json
 
 DEEPEST = 100
-LABEL_RE = re.compile(r"[\w '’&().,:/+–·-]{1,72}")
+LABEL_RE = re.compile(r"[\w '’&().,:/#+–·-]{1,72}")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 ISO_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 PHONE_RE = re.compile(r"\d(?:[ ()-]*\d){6}")
@@ -34,6 +34,10 @@ REL_RE = re.compile(r"[a-zA-Z_][a-zA-Z_0-9.: -]{0,79}")
 
 FLAG_CONTEXT = 1
 FLAG_DROPPED = 2
+FLAG_SCENE = 4
+POS_XY_MAX = 5000.0
+POS_Z_MAX = 1000.0
+DETAIL_URL_RE = re.compile(r"^(?:/(?!/)[A-Za-z0-9_./#?=&%-]*|https?://(?:127\.0\.0\.1|localhost)(?::\d{1,5})?/[A-Za-z0-9_./#?=&%-]*)(?:\{key\})[A-Za-z0-9_./#?=&%-]*$")
 
 DEFAULT_PALETTE = (
     "#77baff",
@@ -334,11 +338,38 @@ def _pretty_kind(kind: str, kind_labels: Mapping[str, str] | None = None) -> str
     return kind.replace("_", " ").capitalize()
 
 
+def _valid_pos(value: Any) -> list[float] | None:
+    if not isinstance(value, (list, tuple)) or len(value) != 3:
+        return None
+    coords: list[float] = []
+    for idx, n in enumerate(value):
+        if isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(float(n)):
+            return None
+        val = float(n)
+        limit = POS_Z_MAX if idx == 2 else POS_XY_MAX
+        if abs(val) > limit:
+            return None
+        coords.append(round(val * 2.0) / 2.0)
+    return coords
+
+
+def safe_detail_url_template(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str) and DETAIL_URL_RE.fullmatch(value.strip()):
+        return value.strip()
+    raise CompileError(
+        f"detail_url_template must be a relative or loopback URL containing '{{key}}', got {value!r}"
+    )
+
+
 def project_network(
     done: Sequence[Compiled],
     *,
     named_kinds: set[tuple[str, str]] | None = None,
     context_kinds: set[str] | None = None,
+    scene_kinds: set[tuple[str, str]] | None = None,
+    detail_url_template: str | None = None,
     notice: str | None = None,
     domains: Mapping[str, dict[str, Any]] | None = None,
     input_domains: Mapping[str, str] | None = None,
@@ -346,18 +377,26 @@ def project_network(
     kind_labels: Mapping[str, str] | None = None,
     seed_kinds: Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """Emit a compact, privacy-filtered 3D network projection of all compiled items and links."""
+    """Emit a compact, privacy-filtered 3D network projection of all compiled items and links.
+
+    Emits ``version: 2`` with a parallel ``pos`` array when any item provides local spatial
+    coordinates via ``props={"pos": [x, y, z]}``, and ``version: 1`` otherwise.
+    """
     names = {c.file: input_key(c.file) for c in done}
     if len(set(names.values())) != len(names):
         raise CompileError("two registered inputs map to the same network key")
     allow_named = named_kinds or set()
     flagged_context = context_kinds or set()
+    allow_scene = scene_kinds or set()
+    clean_detail_url = safe_detail_url_template(detail_url_template)
 
     inputs = [names[c.file] for c in done]
     input_idx = {c.file: idx for idx, c in enumerate(done)}
     kinds: list[list[Any]] = []
     kind_idx: dict[tuple[int, str], int] = {}
     nodes: list[list[Any]] = []
+    positions: list[list[float] | None] = []
+    any_pos = False
     item_idx: dict[str, int] = {}
     seen_keys: set[str] = set()
     rels: list[str] = []
@@ -405,9 +444,19 @@ def project_network(
             else:
                 label = f"{_pretty_kind(kind, kind_labels)} {serials[kind]}"
 
+            props_obj = json.loads(row.get("props") or "{}") if isinstance(row.get("props"), str) else {}
             flags = FLAG_CONTEXT if kind in flagged_context else 0
+            if props_obj.get("dropped") is True:
+                flags |= FLAG_DROPPED
+            if (c.file, kind) in allow_scene or (key_name, kind) in allow_scene or ("*", kind) in allow_scene or props_obj.get("scene") is True:
+                flags |= FLAG_SCENE
+            pos = _valid_pos(props_obj.get("pos")) if isinstance(props_obj, dict) else None
+            if pos is not None:
+                any_pos = True
+
             item_idx[item_id] = len(nodes)
             nodes.append([nkey, k_i, label, claim_counts[item_id], cite_counts[item_id], flags])
+            positions.append(pos)
 
     for c in done:
         r = c.rows
@@ -426,7 +475,7 @@ def project_network(
                 waiting.append([item_idx[src], wants, why])
 
     payload: dict[str, Any] = {
-        "version": 1,
+        "version": 2 if any_pos else 1,
         "notice": notice,
         "domains": dict(domains) if domains else {},
         "input_domains": dict(input_domains) if input_domains else {},
@@ -434,6 +483,7 @@ def project_network(
         "kind_labels": dict(kind_labels) if kind_labels else {},
         "seed_kinds": list(seed_kinds) if seed_kinds else [],
         "context_kinds": sorted(flagged_context),
+        "detail_url_template": clean_detail_url,
         "inputs": inputs,
         "kinds": kinds,
         "rels": rels,
@@ -441,6 +491,8 @@ def project_network(
         "edges": edges,
         "waiting": waiting,
     }
+    if any_pos:
+        payload["pos"] = positions
     return payload
 
 
@@ -487,22 +539,36 @@ def validate_snapshot(snapshot: Mapping[str, Any]) -> list[str]:
 
 
 def validate_network(network: Mapping[str, Any]) -> list[str]:
-    """Validate a 3D Network projection and its privacy invariants."""
+    """Validate a 3D Network projection (v1 or v2 with spatial ``pos``) and privacy invariants."""
     errors: list[str] = []
     if not isinstance(network, Mapping):
         return ["network must be a JSON object"]
-    if network.get("version") != 1:
-        errors.append(f"network version must be 1, got {network.get('version')!r}")
+    ver = network.get("version")
+    if ver not in (1, 2):
+        errors.append(f"network version must be 1 or 2, got {ver!r}")
     for key in ("inputs", "kinds", "rels", "nodes", "edges", "waiting"):
         if not isinstance(network.get(key), list):
             errors.append(f"network missing list {key!r}")
     if errors:
         return errors
 
+    detail_url = network.get("detail_url_template")
+    if detail_url is not None and (not isinstance(detail_url, str) or not DETAIL_URL_RE.fullmatch(detail_url)):
+        errors.append(f"network has unsafe detail_url_template: {detail_url!r}")
+
     n_inputs = len(network["inputs"])
     n_kinds = len(network["kinds"])
     n_rels = len(network["rels"])
     n_nodes = len(network["nodes"])
+
+    if ver == 2:
+        pos_list = network.get("pos")
+        if not isinstance(pos_list, list) or len(pos_list) != n_nodes:
+            errors.append("network v2 must provide a 'pos' list matching len(nodes)")
+        else:
+            for i, p in enumerate(pos_list):
+                if p is not None and _valid_pos(p) is None:
+                    errors.append(f"pos[{i}] invalid or out of bounds: {p!r}")
 
     for i, entry in enumerate(network["kinds"]):
         if not isinstance(entry, list) or len(entry) != 2 or not (0 <= entry[0] < n_inputs):

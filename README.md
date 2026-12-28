@@ -30,13 +30,17 @@ After a setup conversation of about ten minutes, a private repository with:
   and an incident log.
 - `knowledge/`: the knowledge base, with a map, an entry point per area, and a confidence ladder
   (`unverified`, `validated-once`, `validated-repeatedly`).
-- `system/`: the knowledge loop (capture, curate, absorb, recall) and a neural knowledge-graph
-  engine with a zero-dependency interactive 2D Atlas and 3D Network viewer, all in standard-library
-  Python plus vanilla HTML/CSS/JS. No API keys, no paid services.
-- `docs/`: an operating doctrine with your own risk classes and release gates, a phased neural
-  knowledge-graph plan and hand-off templates, templates for evidence manifests and decision
-  records, and guides for attribution, handing work between sessions, security and an optional AI
-  review loop.
+- `system/`: the knowledge loop (capture, curate, absorb, lock-guarded harvesting, real-use trust
+  marks, unfiled-lesson audits), unified SQLite FTS5 search (`system/ask.py`) across lessons and
+  work docs, and a neural knowledge-graph engine with a zero-dependency interactive 2D Atlas and
+  3D Network viewer (Knowledge & Harvest Graph, volumetric ribbons, curved-wire picking, 3D Diff,
+  Spatial coordinates, and Glass-Box Ask), all in standard-library Python plus vanilla HTML/CSS/JS.
+  No API keys, no paid services.
+- `docs/`: an operating doctrine with your own risk classes and release gates, Don Norman
+  human-centered design doctrine, a seven-part project-brain and graphs-vs-networks decision guide,
+  a phased neural knowledge-graph plan and hand-off templates, templates for evidence manifests and
+  decision records, and guides for attribution, handing work between sessions, security and an
+  optional AI review loop.
 
 ## Quick start
 

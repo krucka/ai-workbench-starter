@@ -137,29 +137,75 @@ delete it.
 
 `modify` and `supersede` never touch a `failures.md`. Nothing is written when a check fails.
 
-## 4. Read back
+## 4. Read back and search
 
-- `python system/recall.py <scope> --cat` prints an area's knowledge; agents run it at the start
-  of a task.
+- `python system/ask.py lessons find "<10-25 words describing your job>"` searches all curated
+  lessons with SQLite FTS5 BM25 (camelCase-aware, stemmed) and prints the 15 best matches along
+  with each lesson's short ID and trust standing (`docs/project-brain.md`).
+- `python system/ask.py lessons show <id>` prints one lesson in full.
+- `python system/ask.py work now <area>` and `python system/ask.py work find "<question>"`
+  summarize and search work documents outside `knowledge/`.
+- `python system/recall.py <scope> --cat` prints one area's complete knowledge files.
 - `knowledge/index.md` carries a generated table of every area and how many lessons each has
-  absorbed (`python system/scaffold.py index` refreshes it; the loop does it for you).
+  absorbed (`python system/scaffold.py index` refreshes it; `writer.py` refuses edits targeting
+  the generated `INDEX_BEGIN..INDEX_END` block).
 - `python system/digest/weekly.py --since <date>` is the audit: what flowed, what changed, what was
   escalated, what waits.
 
-## One call: `system/loop.py`
+## How a lesson earns trust
+
+New lessons arrive `unverified`. Following a lesson does not prove it — real results outside the
+model do:
+
+```text
+python system/ask.py lessons mark <id> held --pr 42 --note "Export stayed exact on Q2 run"
+python system/ask.py lessons mark <id> held --commit a1b2c3d --note "Confirmed in build"
+python system/ask.py lessons mark <id> failed --owner "that flag was removed" --note "Confirmed by owner"
+```
+
+Marks are logged locally in `scratch/project-brain/log/` (gitignored). During the next harvest,
+`system/reflect/from_marks.py` checks each mark's proof against git (`--pr` merged on `main`,
+`--commit` reachable from `main`, or `--owner` verified in the owner's own words from a session
+transcript) and emits curator envelopes to update the lesson's standing:
+
+- One external hold promotes `unverified` → `validated-once`.
+- Two independent external holds promote `validated-once` → `validated-repeatedly`.
+- One confirmed failure outranks holds and marks the lesson `failed` (in append-only `failures.md`
+  files, promotions and failures land as dated `**About:** <id>` notes rather than editing history).
+
+## One call, one harvest at a time: `system/loop.py`
 
 ```text
 python system/loop.py                                   # classify + absorb what is queued
 python system/loop.py --since-ref origin/main --pr 12   # harvest this branch's trailers first
 python system/loop.py --since-ref main                  # the same, for a workbench with no remote
 python system/loop.py --transcript <session.jsonl>      # harvest a transcript's markers first
+python system/loop.py --mine                            # allow harvesting over your own uncommitted harvest edits
+python system/loop.py --offline                         # skip origin/main freshness check when offline
 python system/loop.py --dry-run                         # report only
 ```
 
-It exits 0 even when lessons escalate (that is the loop working) and non-zero only on a hard error.
-The usual rhythm: on the task branch, run the loop, commit the knowledge changes there, and only
-then ask for review (with a remote: open the pull request first and pass `--pr`). The lessons are
-reviewed with the work, and a re-run after the merge adds nothing twice.
+`system/turn.py` prevents concurrent or stale harvests from colliding:
+
+1. It holds an OS file lock (`system/proposed/.loop.lock`) so two sessions never harvest at once.
+2. It stops if `knowledge/` or `system/absorb/log.jsonl` already has uncommitted changes (unless
+   `--mine` is passed).
+3. When running on `main` with an `origin` remote, it checks that local `main` is not behind
+   `origin/main` (skip with `--offline` when disconnected).
+
+When a guard stops the harvest, `loop.py` prints why and exits `3` (nothing written). Otherwise it
+runs `from_marks.harvest()`, collects trailers/markers, classifies, absorbs, refreshes
+`knowledge/index.md`, audits merged-and-unfiled `Lesson:` trailers on `main`
+(`system/reflect/unfiled.py`), and prints a digest. It exits `0` even when envelopes escalate to
+`needs-review/` and non-zero only on a hard error or guard refusal.
+
+### Merged and never filed
+
+If a branch with `Lesson:` trailers was merged without running the harvest, those trailers sit in
+git history without reaching `knowledge/`. On `main`, `system/reflect/unfiled.py` walks merged
+commits against the collector cursor and existing knowledge files, and `loop.py` (as well as the
+workbench Knowledge & Harvest Graph banner) reports any unfiled lessons so none fall through the
+cracks.
 
 ## Optional: harvest at the end of every session
 
