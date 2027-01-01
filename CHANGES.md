@@ -13,6 +13,36 @@ anew for every version.)
 - **Files** are the ones `bootstrap/update.py` compares and brings over.
 - **In your workbench** is what is left to do after the files are in.
 
+## 0.5.0 (December 2026)
+
+Another model reviews finished work before its pull request opens, and an AI reviewer on pull requests
+looks once.
+
+### 0.5.0-1: Another model reviews first, the reviewer on the pull request once
+
+- **Why:** on the workbench this kit comes from, a model of another maker was told to prove a finished
+  change wrong. It found ten real problems, then three more in the fixes, all before the pull request
+  opened. The reviewer on the pull request was left with one. The owner says yes to the model and its
+  cost first, and the number of rounds is limited, so it stays affordable.
+- **Who needs it:** everyone whose agents make more than notes. Skip it if you have only one model.
+- **Files:** `AGENTS.md`, `docs/review-loop.md`
+- **Files in the kit only:** `README.md`, `bootstrap/personalize.py`, `bootstrap/tests/test_personalize.py`
+- **In your workbench:** the last paragraph under "Finishing work" in `AGENTS.md` was written from your
+  answers, so the update leaves it alone. Put the new one in its place when it begins like this:
+  - "An AI reviewer (<name>) reviews every pull request.": "An AI reviewer (<name>) looks at every pull
+    request once, after the review by another model. Follow `docs/review-loop.md`: fix what is real,
+    answer the rest with evidence, and push. It looks again only when the owner asks for it."
+  - "There is no AI reviewer: reviews happen in the conversation": "There is no AI reviewer service
+    here, for it needs a remote. Another model reviews the work (`docs/review-loop.md`) before you ask
+    the owner to merge it."
+
+### 0.5.0-2: Kit metadata for 0.5.0
+
+- **Why:** raises the kit version to `0.5.0` and records the change in `CHANGES.md`.
+- **Who needs it:** nobody with an existing workbench.
+- **Files in the kit only:** `CHANGES.md`, `VERSION`
+- **In your workbench:** nothing.
+
 ## 0.4.1 (December 2026)
 
 Bug-fix release for Python 3.10 compatibility in owner-word mark timestamps.

@@ -39,8 +39,8 @@ After a setup conversation of about ten minutes, a private repository with:
 - `docs/`: an operating doctrine with your own risk classes and release gates, Don Norman
   human-centered design doctrine, a seven-part project-brain and graphs-vs-networks decision guide,
   a phased neural knowledge-graph plan and hand-off templates, templates for evidence manifests and
-  decision records, and guides for attribution, handing work between sessions, security and an
-  optional AI review loop.
+  decision records, and guides for attribution, handing work between sessions, security and reviews:
+  another model checks finished work, and an optional AI reviewer looks at each pull request.
 
 ## Quick start
 

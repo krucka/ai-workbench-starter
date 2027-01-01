@@ -1,24 +1,46 @@
-# Optional: an AI reviewer on every pull request
+# Reviews: another model first, then the reviewer on the pull request
 
-A second model reviewing each PR catches what the agent that wrote it cannot see in its own work.
-This page describes the loop; the reviewer itself is a GitHub app or action you choose (for example
-GitHub Copilot code review, the Claude Code GitHub Action, Cursor Bugbot, or CodeRabbit). Setting
-one up, and any cost it carries, is the owner's decision.
+A second model catches what the agent that did the work cannot see in it. So finished work is
+reviewed by another model before its pull request opens, or, in a workbench without a remote, before
+the owner is asked to merge. Where the owner has set up an AI reviewer on pull requests as well, that
+one looks once, at the end.
 
-## The loop
+## The review by another model
 
-1. The agent pushes the branch and opens the PR, then summarizes what changed and names its own
-   weak points: what is unverified, assumed, or tested only in the easy case. The reviewer's
-   rules tell it to check those first.
-2. The reviewer reviews. A PR is not finished when it is opened; it is finished when the reviewer
-   has reviewed its latest commit and every finding is addressed.
-3. The agent reads every finding, fixes the real ones, and pushes. A finding judged not real gets a
-   reply with evidence, never silence, and never a fix that merely narrows the claim.
-4. Repeat within the round caps:
-   - **Documentation or record PRs** (nothing executes): one round. Fix what is real; the fix
-     commit rides on the PR without another review.
-   - **Code PRs** (anything that executes): up to five rounds. At five, stop and ask the owner
-     whether to continue or land as is.
+1. **Do the work and test it.** A review is no substitute for the tests.
+2. **Recommend a reviewer, and ask.** Take a model of another maker than your own where the owner has
+   one, otherwise the strongest other model there is. Say which one, why in half a sentence, and what
+   it will cost. **Only the owner's yes starts it.** One yes covers all rounds with that model. When
+   the owner says no, as for a small change, say so in the pull request.
+3. **Let the owner read along.** In an app whose sub-agents can run on that model, start the reviewer as
+   a sub-agent: the owner opens it and reads what it tries and finds. Otherwise start that model's own
+   command line tool where the owner can watch it, or give the owner the text for a second chat.
+4. **Tell the reviewer** what the work is for and what must be true for it to be right, what was already
+   checked, and your own weak points: what is unverified, assumed, or tested only in the easy case. Its
+   rules are in `docs/templates/reviewer-rules.md`. It reads, runs and tries to break things, says for
+   each finding what shows it, and changes nothing itself.
+5. **Check every finding before you act on it.** When it is real, fix it whole, not only the case that
+   was named. When it is not, say why, with what you ran or read.
+6. **How many rounds** depends on what the work is:
+   - **Record work** (write-ups, records, reference documents: nothing that executes): one review.
+     Fix what is real; nobody looks at the fixes.
+   - **All other work** (scripts, tools, apps, anything that executes, and the agents' rule files): the
+     same reviewer looks at the fixes, until a round finds nothing real, five rounds at most. Then stop
+     and ask the owner.
+
+## Optional: an AI reviewer on every pull request
+
+This one is a GitHub app or action the owner chooses (for example GitHub Copilot code review, the
+Claude Code GitHub Action, Cursor Bugbot, or CodeRabbit). Setting one up, and any cost it carries, is
+the owner's decision.
+
+1. Push the branch and open the PR. Summarize what changed, what the first review found, and the weak
+   points that are left. The reviewer's rules tell it to check those first.
+2. The reviewer looks once. Do not move on to the next task while that is outstanding.
+3. Read every finding, fix the real ones, and push. A finding judged not real gets a reply with
+   evidence, never silence, and never a fix that merely narrows the claim.
+4. Then the PR is done. The reviewer looks again only when the owner asks for it. Some reviewers come
+   back after every push by themselves: read what they say, and fix what is real.
 5. The owner merges. The agent never does.
 
 ## Waiting for a review

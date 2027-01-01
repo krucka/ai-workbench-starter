@@ -489,13 +489,15 @@ def block_sync_step(answers: dict[str, Any]) -> str:
 def block_review_loop(answers: dict[str, Any]) -> str:
     review = answers["review_loop"]
     if _local(answers):
-        return "There is no AI reviewer: reviews happen in the conversation with the owner."
+        return (
+            "There is no AI reviewer service here, for it needs a remote. Another model reviews the "
+            "work (`docs/review-loop.md`) before you ask the owner to merge it."
+        )
     if review["enabled"]:
         return (
-            f"An AI reviewer ({review['reviewer']}) reviews every pull request. Follow "
-            "`docs/review-loop.md`: a pull request is finished when the reviewer has reviewed its "
-            "latest commit and every finding is addressed; documentation pull requests get one "
-            "round, code pull requests up to five, then ask the owner."
+            f"An AI reviewer ({review['reviewer']}) looks at every pull request once, after the "
+            "review by another model. Follow `docs/review-loop.md`: fix what is real, answer the "
+            "rest with evidence, and push. It looks again only when the owner asks for it."
         )
     return (
         "No AI reviewer is set up yet. `docs/review-loop.md` describes the loop if the owner adds "

@@ -262,7 +262,11 @@ class BlockTests(unittest.TestCase):
         clean = personalize.normalize_answers(
             answers(review_loop={"enabled": True, "reviewer": "Cursor Bugbot"}), catalog=CATALOG
         )
-        self.assertIn("Cursor Bugbot", personalize.block_review_loop(clean))
+        text = personalize.block_review_loop(clean)
+        self.assertIn("An AI reviewer (Cursor Bugbot) looks at every pull request once", text)
+        for block in (text, personalize.block_review_loop(self.clean),
+                      personalize.block_review_loop(personalize.normalize_answers(answers(hosting="local"), catalog=CATALOG))):
+            self.assertIn("`docs/review-loop.md`", block)
 
 
 class PlanTests(KitCopy):
